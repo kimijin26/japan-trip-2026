@@ -49,3 +49,8 @@ begin
 exception
   when duplicate_object then null;
 end $$;
+
+-- Explicit Postgres privileges required alongside RLS
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.trip_records to authenticated, service_role;
+alter table public.trip_records replica identity full;
