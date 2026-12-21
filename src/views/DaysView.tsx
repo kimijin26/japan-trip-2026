@@ -18,6 +18,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { FujiForecastCard } from '../components/FujiForecastCard';
@@ -122,6 +123,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
     form: LegPayload;
   } | null>(null);
   const [expandedTransit, setExpandedTransit] = useState<Record<string, boolean>>({});
+  const [expandedBackups, setExpandedBackups] = useState<Record<string, boolean>>({});
   const dayBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
   useEffect(() => {
@@ -143,6 +145,75 @@ export const DaysView: React.FC<DaysViewProps> = ({
     () => activeRecords.filter((r) => r.kind === 'restaurant') as TripRecord<RestaurantPayload>[],
     [activeRecords]
   );
+
+  const restById = useMemo(() => {
+    const map = new Map<string, TripRecord<RestaurantPayload>>();
+    for (const r of restaurants) map.set(r.id, r);
+    return map;
+  }, [restaurants]);
+
+  const handleChooseBackup = async (
+    legRec: TripRecord<LegPayload>,
+    chosen: TripRecord<RestaurantPayload>
+  ) => {
+    const rp = chosen.payload;
+    const prev = legRec.payload;
+    const shortName = rp.name.split('（')[0].trim();
+
+    if (prev.category !== 'food') {
+      await upsertRecord<LegPayload>({
+        id: generateId(`leg-d${legRec.day_num || selectedDay}`),
+        kind: 'leg',
+        day_num: legRec.day_num || selectedDay,
+        sort_order: legRec.sort_order + 1,
+        payload: {
+          time: prev.time,
+          title: `顺路餐饮：${shortName}`,
+          jpName: rp.jpName,
+          romaji: rp.romaji || undefined,
+          jpAddress: rp.jpAddress || undefined,
+          mapsQuery: rp.mapsQuery,
+          category: 'food',
+          status: rp.status === '已订' ? 'booked' : 'planned',
+          detail: [rp.hours ? `营业：${rp.hours}` : '', rp.note || ''].filter(Boolean).join(' · ') || `${rp.area} 备选餐厅`,
+          priceText: rp.priceText,
+          recommended: rp.recommended,
+          orderTip: rp.orderTip,
+        },
+      });
+      setExpandedBackups((p) => ({ ...p, [legRec.id]: false }));
+      showToast(`已将「${shortName}」加入当天行程（双人已同步）`, 'success');
+      return;
+    }
+
+    const colonMatch = prev.title.match(/^([^：:]+[：:])/);
+    const parenMatch = prev.title.match(/^([^（(→]+)[（(]/);
+    const nextTitle = colonMatch
+      ? `${colonMatch[1]}${shortName}`
+      : parenMatch
+        ? `${parenMatch[1].trim()}：${shortName}`
+        : `餐饮：${shortName}`;
+    await upsertRecord<LegPayload>({
+      id: legRec.id,
+      kind: 'leg',
+      day_num: legRec.day_num,
+      sort_order: legRec.sort_order,
+      payload: {
+        ...prev,
+        title: nextTitle,
+        jpName: rp.jpName,
+        romaji: rp.romaji || undefined,
+        jpAddress: rp.jpAddress || undefined,
+        mapsQuery: rp.mapsQuery,
+        priceText: rp.priceText,
+        recommended: rp.recommended,
+        orderTip: rp.orderTip,
+        status: rp.status === '已订' ? 'booked' : 'planned',
+      },
+    });
+    setExpandedBackups((p) => ({ ...p, [legRec.id]: false }));
+    showToast(`已将「${shortName}」定为本项安排（双人已同步）`, 'success');
+  };
 
   const findMatchedRestaurant = (leg: LegPayload): RestaurantPayload | undefined => {
     if (leg.category !== 'food') return undefined;
@@ -248,6 +319,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
         priceText: f.priceText?.trim() || undefined,
         recommended: f.recommended?.trim() || undefined,
         orderTip: f.orderTip?.trim() || undefined,
+        backupIds: f.backupIds?.length ? f.backupIds : undefined,
       },
     });
     showToast(editingLeg.id ? '已保存行程修改' : '已添加新行程', 'success');
@@ -460,6 +532,15 @@ export const DaysView: React.FC<DaysViewProps> = ({
           const transitExpanded =
             transitCount <= 1 ? true : Boolean(expandedTransit[rec.id]);
 
+          const backupRests = (leg.backupIds || [])
+            .map((bid) => restById.get(bid))
+            .filter((x): x is TripRecord<RestaurantPayload> => Boolean(x));
+          const backupsExpanded = Boolean(expandedBackups[rec.id]);
+          const backupPreviewNames = backupRests
+            .slice(0, 3)
+            .map((b) => b.payload.name.split('（')[0].trim())
+            .join(' · ');
+
           return (
             <div key={rec.id} className="relative flex items-stretch gap-2.5">
               {/* Left Timeline Spine */}
@@ -564,6 +645,176 @@ export const DaysView: React.FC<DaysViewProps> = ({
                   <p className="mt-2 text-[13px] leading-relaxed text-[#36332D]">
                     {annotateJpyText(leg.detail, meta.jpyRate)}
                   </p>
+                )}
+
+                {/* Inline Backup Restaurants Drawer (No need to switch to Food tab!) */}
+                {backupRests.length > 0 && (
+                  <div
+                    className="mt-2.5 overflow-hidden rounded-xl border border-[#DFD8C8] bg-[#FAF9F5]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedBackups((prev) => ({
+                          ...prev,
+                          [rec.id]: !backupsExpanded,
+                        }))
+                      }
+                      aria-expanded={backupsExpanded}
+                      className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors active:bg-[#EFECE4]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1A1916]">
+                          <UtensilsCrossed className="h-3.5 w-3.5 shrink-0 text-[#A65E09]" aria-hidden="true" />
+                          <span>
+                            本项备选餐厅（{backupRests.length} 家）
+                          </span>
+                          {leg.status === 'tbd' && (
+                            <span className="rounded bg-[#B23226]/12 px-1.5 py-px text-[10px] font-semibold text-[#B23226]">
+                              点此挑一家
+                            </span>
+                          )}
+                        </div>
+                        {!backupsExpanded && (
+                          <p className="mt-0.5 truncate text-[11.5px] text-[#5E5A51]">
+                            {backupPreviewNames}
+                            {backupRests.length > 3 ? ` 等 ${backupRests.length} 家` : ''}
+                          </p>
+                        )}
+                      </div>
+                      {backupsExpanded ? (
+                        <ChevronUp className="h-4 w-4 shrink-0 text-[#5E5A51]" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[#5E5A51]" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {backupsExpanded && (
+                      <div className="divide-y divide-[#EAE4D8] border-t border-[#EAE4D8]">
+                        {backupRests.map((bRec) => {
+                          const b = bRec.payload;
+                          const bDishes = splitDishes(b.recommended);
+                          const isCurrentChoice =
+                            leg.category === 'food'
+                              ? Boolean(
+                                  leg.jpName &&
+                                    b.jpName &&
+                                    (leg.jpName === b.jpName || leg.jpName.includes(b.jpName))
+                                )
+                              : dayLegs.some(
+                                  (dl) =>
+                                    dl.id !== rec.id &&
+                                    dl.payload.jpName &&
+                                    b.jpName &&
+                                    (dl.payload.jpName === b.jpName ||
+                                      dl.payload.jpName.includes(b.jpName))
+                                );
+                          return (
+                            <div key={bRec.id} className="space-y-1.5 px-3 py-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[13.5px] font-semibold leading-snug text-[#1A1916]">
+                                      {b.name}
+                                    </span>
+                                    {isCurrentChoice && (
+                                      <span className="rounded bg-[#266041]/12 px-1.5 py-px text-[10px] font-semibold text-[#266041]">
+                                        {leg.category === 'food' ? '当前首选' : '已加进当天'}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-[11.5px] text-[#5E5A51]">
+                                    {b.area}
+                                    {b.hours ? ` · ${b.hours}` : ''}
+                                  </p>
+                                </div>
+                                <StatusBadge status={b.status} />
+                              </div>
+
+                              <div className="tnum text-[12px] font-semibold text-[#264673]">
+                                {annotateJpyText(b.priceText, meta.jpyRate)}
+                              </div>
+
+                              {bDishes.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  {bDishes.slice(0, 4).map((dish) => (
+                                    <button
+                                      key={dish}
+                                      type="button"
+                                      onClick={() => handleCopy(dish, `已复制菜名「${dish}」`)}
+                                      className="rounded-full border border-[#E6D9BE] bg-[#FAF6EC] px-2 py-0.5 text-[11px] font-medium text-[#574221] active:bg-[#F3E9D2]"
+                                    >
+                                      {dish}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {b.orderTip && (
+                                <p className="text-[11.5px] leading-relaxed text-[#5E5A51]">
+                                  {annotateJpyText(b.orderTip, meta.jpyRate)}
+                                </p>
+                              )}
+
+                              {b.jpAddress && (
+                                <p className="text-[11px] text-[#7A7468]">{b.jpAddress}</p>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <a
+                                  href={buildMapsUrl(b.mapsQuery, `${b.jpName} ${b.jpAddress}`)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#264673]/10 px-2.5 py-1 text-[11.5px] font-medium text-[#264673] active:bg-[#264673]/20"
+                                >
+                                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                                  导航
+                                </a>
+                                {b.jpAddress && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenTaxi({
+                                        cnName: b.name,
+                                        jpName: b.jpName,
+                                        romaji: b.romaji,
+                                        jpAddress: b.jpAddress,
+                                        mapsQuery: b.mapsQuery,
+                                      })
+                                    }
+                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DCD6C8] bg-white px-2.5 py-1 text-[11.5px] text-[#5E5A51] active:bg-[#EFECE4]"
+                                  >
+                                    <CarTaxiFront className="h-3.5 w-3.5" aria-hidden="true" />
+                                    打车卡
+                                  </button>
+                                )}
+                                {!isCurrentChoice && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleChooseBackup(rec, bRec)}
+                                    className="ml-auto inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#266041] px-3 py-1 text-[11.5px] font-medium text-white active:opacity-90"
+                                  >
+                                    {leg.category === 'food' ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                        定这家
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        加进当天
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {transitCount > 0 && (

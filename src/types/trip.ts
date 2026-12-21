@@ -35,6 +35,7 @@ export interface LegPayload {
   priceText?: string;      // Always explicit JPY
   recommended?: string;    // Optional must-order dishes for food legs
   orderTip?: string;       // Optional ordering / tasting tip
+  backupIds?: string[];    // Linked backup restaurant IDs shown inline on DaysView
 }
 
 export type MealStatus = '已订' | '已定首选' | '含早' | '待取号' | '待决抢位' | '待酒店代订' | '备选' | '待确认' | '未定' | '不吃';
