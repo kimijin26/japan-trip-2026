@@ -128,7 +128,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
       if (statusFilter === '已订' && !['已订', '已定首选'].includes(p.status)) return false;
       if (statusFilter === '元旦营业') {
         const metaStr = `${p.dayHint || ''} ${p.hours || ''} ${p.note || ''}`;
-        if (!/元旦营业|元旦照常|元旦特别|元旦正常|全年无休/.test(metaStr)) return false;
+        if (!/元旦营业备选|元旦照常|元旦特别|元旦正常|全年无休/.test(metaStr) || /待核/.test(p.hours || '')) {
+          return false;
+        }
       }
       if (
         statusFilter === '待处理' &&

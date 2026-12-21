@@ -110,7 +110,7 @@ export const FujiForecastCard: React.FC<FujiForecastCardProps> = ({
 
       {/* Trip Target Date Selector (12/29, 12/30 core, 12/31) */}
       {selectableDays.length > 0 && (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           {selectableDays.map((d) => {
             const active = selectedDay?.date === d.date;
             const isCore = d.date === '2026-12-30';
@@ -119,24 +119,26 @@ export const FujiForecastCard: React.FC<FujiForecastCardProps> = ({
                 key={d.date}
                 type="button"
                 onClick={() => setActiveDate(d.date)}
-                className={`flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-xl border px-2 py-1 text-[12px] font-medium transition-colors ${
+                className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 transition-colors ${
                   active
                     ? 'border-[#264673] bg-[#264673] text-white'
                     : 'border-[#E5E0D5] bg-[#FAF9F5] text-[#1A1916] active:bg-[#EFECE4]'
                 }`}
               >
-                <span className="tnum">{d.shortDate}</span>
-                {isCore && (
-                  <span
-                    className={`rounded px-1 text-[10px] ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#264673]/10 text-[#264673]'
-                    }`}
-                  >
-                    主日
-                  </span>
-                )}
+                <span className="tnum flex items-center gap-1 whitespace-nowrap text-[11.5px] font-medium">
+                  <span>{d.shortDate}</span>
+                  {isCore && (
+                    <span
+                      className={`rounded px-1 py-px text-[9.5px] leading-none ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#264673]/12 text-[#264673]'
+                      }`}
+                    >
+                      主日
+                    </span>
+                  )}
+                </span>
                 <span
-                  className={`tnum font-bold ${
+                  className={`tnum mt-0.5 text-[13px] font-bold leading-none ${
                     active
                       ? 'text-white'
                       : d.compositeScore >= 8

@@ -167,10 +167,10 @@ export const BudgetView: React.FC = () => {
     <div className="space-y-3">
       {/* Compact JPY <-> RMB Live Converter + 5,500 JPY Tax-Free Indicator */}
       <section className="rounded-2xl border border-[#E5E0D5] bg-white p-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#1A1916]">
-            <ArrowLeftRight className="h-4 w-4 text-[#264673]" />
-            <span>JPY ⇄ RMB 实时换算</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-[#1A1916]">
+            <ArrowLeftRight className="h-4 w-4 text-[#264673]" aria-hidden="true" />
+            <span>JPY ⇄ RMB 换算</span>
           </div>
           {!rateEditing ? (
             <button
@@ -179,9 +179,9 @@ export const BudgetView: React.FC = () => {
                 setRateDraft(String(meta.jpyRate));
                 setRateEditing(true);
               }}
-              className="tnum rounded-lg bg-[#F6F4EE] px-2 py-0.5 text-[11.5px] font-medium text-[#5E5A51]"
+              className="tnum min-h-[30px] shrink-0 whitespace-nowrap rounded-full bg-[#F6F4EE] px-2.5 py-1 text-[11.5px] font-medium text-[#5E5A51] active:bg-[#EFECE4]"
             >
-              100 JPY ≈ {(meta.jpyRate * 100).toFixed(2)} RMB（改汇率）
+              100 JPY≈{(meta.jpyRate * 100).toFixed(2)} RMB · 改
             </button>
           ) : (
             <div className="flex items-center gap-1">
