@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-trip-shell-v4';
+const CACHE_NAME = 'jp-trip-shell-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -9,11 +9,11 @@ self.addEventListener('install', (event) => {
         cache.addAll([
           './',
           './index.html',
-          './manifest.webmanifest',
-          './icon.svg',
-          './apple-touch-icon.png',
-          './icon-192.png',
-          './icon-512.png',
+          './manifest.webmanifest?v=2',
+          './favicon-32.png?v=2',
+          './apple-touch-icon.png?v=2',
+          './icon-192.png?v=2',
+          './icon-512.png?v=2',
         ])
       )
       .catch(() => undefined)

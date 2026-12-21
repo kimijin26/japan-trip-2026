@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, ArrowRight } from 'lucide-react';
+import { ShieldCheck, ArrowRight } from 'lucide-react';
 import { useTrip } from '../lib/tripStore';
 import type { Traveler } from '../types/trip';
 
@@ -25,9 +25,13 @@ export const LockScreen: React.FC = () => {
     <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F4EE] px-5 py-10">
       <div className="w-full max-w-[390px] rounded-2xl border border-[#E5E0D5] bg-white p-6 shadow-sm">
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#264673] text-white">
-            <Lock className="h-5 w-5" />
-          </div>
+          <img
+            src="./icon-192.png?v=2"
+            alt="日本跨年行程图标"
+            width={48}
+            height={48}
+            className="h-12 w-12 shrink-0 rounded-[12px] border border-[#E5E0D5] object-cover shadow-xs"
+          />
           <div>
             <h1 className="text-[18px] font-semibold tracking-tight text-[#1A1916]">
               日本跨年行程助手

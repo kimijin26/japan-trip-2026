@@ -102,9 +102,13 @@ export const InstallAppBanner: React.FC<{ onOpenGuide: () => void }> = ({ onOpen
         }}
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
       >
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#264673] text-white">
-          <Smartphone className="h-4 w-4" />
-        </div>
+        <img
+          src="./icon-192.png?v=2"
+          alt="日本跨年行程图标"
+          width={36}
+          height={36}
+          className="h-9 w-9 shrink-0 rounded-[9px] border border-[#E5E0D5] object-cover"
+        />
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-[#1A1916]">添加到手机桌面，当独立 App 用</p>
           <p className="truncate text-[11.5px] text-[#5E5A51]">
