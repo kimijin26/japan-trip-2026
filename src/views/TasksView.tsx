@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Edit3, Plus, Trash2 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { StatusBadge } from '../components/StatusBadge';
-import { generateId } from '../lib/maps';
+import { annotateJpyText, generateId } from '../lib/maps';
 import { useTrip } from '../lib/tripStore';
 import type {
   ChecklistPayload,
@@ -26,7 +26,7 @@ const CATEGORIES = [
 const OWNERS: OwnerTag[] = ['共用', '东东', '知怡'];
 
 export const TasksView: React.FC = () => {
-  const { activeRecords, editMode, upsertRecord, softDeleteRecord, showToast } = useTrip();
+  const { activeRecords, meta, editMode, upsertRecord, softDeleteRecord, showToast } = useTrip();
 
   const [ownerFilter, setOwnerFilter] = useState<'全部' | '未完成' | OwnerTag>('全部');
   const [newLabel, setNewLabel] = useState('');
@@ -246,11 +246,13 @@ export const TasksView: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#4A463E]">{c.detail}</p>
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#4A463E]">
+                  {annotateJpyText(c.detail, meta.jpyRate)}
+                </p>
 
                 {c.resolution && (
                   <p className="mt-1.5 rounded-lg bg-[#266041]/[0.08] px-2.5 py-1 text-[12px] font-medium text-[#266041]">
-                    最终决定：{c.resolution}
+                    最终决定：{annotateJpyText(c.resolution, meta.jpyRate)}
                   </p>
                 )}
 

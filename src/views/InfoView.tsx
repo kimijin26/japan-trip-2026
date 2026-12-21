@@ -23,7 +23,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { StatusBadge } from '../components/StatusBadge';
 import type { TaxiCardTarget } from '../components/TaxiCardModal';
-import { buildMapsUrl, copyToClipboard, formatRelativeTime } from '../lib/maps';
+import { annotateJpyText, buildMapsUrl, copyToClipboard, formatRelativeTime } from '../lib/maps';
 import { useTrip } from '../lib/tripStore';
 import type {
   FlightPayload,
@@ -145,12 +145,12 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       {/* Recent Updates Digest (Post-Dec 16 synced) */}
       {meta.recentUpdates && meta.recentUpdates.length > 0 && (
         <section className="rounded-2xl border border-[#264673]/25 bg-[#264673]/[0.04] p-3.5">
-          <h2 className="text-[13.5px] font-semibold text-[#264673]">近期最新同步变更（12/20）</h2>
+          <h2 className="text-[13.5px] font-semibold text-[#264673]">近期最新同步变更</h2>
           <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-[#2C2A25]">
             {meta.recentUpdates.map((u, idx) => (
               <li key={idx} className="flex gap-2">
                 <span className="tnum shrink-0 font-medium text-[#264673]">{u.date.slice(5)}</span>
-                <span>{u.item}</span>
+                <span>{annotateJpyText(u.item, meta.jpyRate)}</span>
               </li>
             ))}
           </ul>
@@ -223,10 +223,10 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
 
                 <div className="mt-2 space-y-1 text-[12.5px] text-[#36332D]">
                   <p>早餐：{s.breakfast}</p>
-                  <p>{s.checkInNote}</p>
+                  <p>{annotateJpyText(s.checkInNote, meta.jpyRate)}</p>
                   {s.accessNote && (
                     <p className="rounded-lg bg-[#A65E09]/[0.07] px-2.5 py-1.5 text-[12px] text-[#824906]">
-                      {s.accessNote}
+                      {annotateJpyText(s.accessNote, meta.jpyRate)}
                     </p>
                   )}
                   <p className="text-[11.5px] text-[#6E695F]">{s.jpAddress}</p>
@@ -382,8 +382,12 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
                     <h3 className={`mt-1 text-[14px] font-semibold ${s.done ? 'text-[#8A8478] line-through' : 'text-[#1A1916]'}`}>
                       {s.title}
                     </h3>
-                    {s.priceText && <p className="tnum mt-0.5 text-[12px] font-medium text-[#1A1916]">{s.priceText}</p>}
-                    <p className="mt-1 text-[12px] text-[#5E5A51]">{s.note}</p>
+                    {s.priceText && (
+                      <p className="tnum mt-0.5 text-[12px] font-medium text-[#1A1916]">
+                        {annotateJpyText(s.priceText, meta.jpyRate)}
+                      </p>
+                    )}
+                    <p className="mt-1 text-[12px] text-[#5E5A51]">{annotateJpyText(s.note, meta.jpyRate)}</p>
                   </div>
                 </div>
               </div>

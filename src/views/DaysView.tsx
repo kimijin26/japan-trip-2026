@@ -16,7 +16,14 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { StatusBadge } from '../components/StatusBadge';
 import type { TaxiCardTarget } from '../components/TaxiCardModal';
-import { buildDirectionsUrl, buildMapsUrl, copyToClipboard, formatRelativeTime, generateId } from '../lib/maps';
+import {
+  annotateJpyText,
+  buildDirectionsUrl,
+  buildMapsUrl,
+  copyToClipboard,
+  formatRelativeTime,
+  generateId,
+} from '../lib/maps';
 import { useTrip } from '../lib/tripStore';
 import { WEATHER_CITIES, weatherCodeLabel, type CityWeatherData } from '../lib/weather';
 import {
@@ -387,14 +394,16 @@ export const DaysView: React.FC<DaysViewProps> = ({
                       )}
                       {leg.priceText && (
                         <span className="tnum rounded-md bg-[#F6F4EE] px-2 py-0.5 font-medium text-[#1A1916]">
-                          {leg.priceText}
+                          {annotateJpyText(leg.priceText, meta.jpyRate)}
                         </span>
                       )}
                     </div>
                   )}
 
                   {leg.detail && (
-                    <p className="mt-2 text-[13px] leading-relaxed text-[#36332D]">{leg.detail}</p>
+                    <p className="mt-2 text-[13px] leading-relaxed text-[#36332D]">
+                      {annotateJpyText(leg.detail, meta.jpyRate)}
+                    </p>
                   )}
 
                   {leg.transitSteps && leg.transitSteps.length > 0 && (
@@ -418,7 +427,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
                   {leg.alert && (
                     <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-[#A65E09]/25 bg-[#A65E09]/[0.06] px-2.5 py-1.5 text-[12px] leading-relaxed text-[#824906]">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A65E09]" />
-                      <span>{leg.alert}</span>
+                      <span>{annotateJpyText(leg.alert, meta.jpyRate)}</span>
                     </div>
                   )}
 
@@ -673,7 +682,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
               </div>
               <div>
                 <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">
-                  价格备注（写明 JPY / CNY）
+                  价格备注（填 JPY，自动换算 RMB）
                 </label>
                 <input
                   value={editingLeg.form.priceText || ''}

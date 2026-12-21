@@ -53,7 +53,7 @@ interface TripContextValue {
 }
 
 const DEFAULT_META: MetaPayload = {
-  jpyRate: 0.048,
+  jpyRate: 0.0416,
   budgetCny: 0,
   tripTitle: '东东 & 知怡 · 日本跨年',
   travelerA: '东东',

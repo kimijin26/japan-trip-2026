@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, Edit3, Plus, Receipt, Trash2 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
-import { formatCny, formatJpy, generateId } from '../lib/maps';
+import { annotateJpyText, formatJpy, formatJpyWithRmb, formatRmb, generateId } from '../lib/maps';
 import { useTrip } from '../lib/tripStore';
 import type {
   ExpenseCurrency,
@@ -49,42 +49,59 @@ export const BudgetView: React.FC = () => {
   const summary = useMemo(() => {
     let totalCny = 0;
     let totalJpy = 0;
-    let localCny = 0;
-    let prepaidCny = 0;
+    let localJpy = 0;
+    let prepaidJpy = 0;
+    let paidDongJpy = 0;
     let paidDongCny = 0;
+    let paidZhiyiJpy = 0;
     let paidZhiyiCny = 0;
+    let paidSharedJpy = 0;
     let paidSharedCny = 0;
-    const byCat: Record<string, number> = {};
+    const byCat: Record<string, { jpy: number; cny: number }> = {};
 
     for (const r of expenses) {
       const p = r.payload;
       const cny = toCny(p.amount, p.currency);
-      if (p.scope === 'prepaid') prepaidCny += cny;
-      else localCny += cny;
+      const jpy = toJpy(p.amount, p.currency);
+      if (p.scope === 'prepaid') prepaidJpy += jpy;
+      else localJpy += jpy;
 
       if (scopeFilter === 'all' || p.scope === scopeFilter) {
         totalCny += cny;
-        totalJpy += toJpy(p.amount, p.currency);
-        if (p.payer === '东东') paidDongCny += cny;
-        else if (p.payer === '知怡') paidZhiyiCny += cny;
-        else paidSharedCny += cny;
-        byCat[p.category] = (byCat[p.category] || 0) + cny;
+        totalJpy += jpy;
+        if (p.payer === '东东') {
+          paidDongJpy += jpy;
+          paidDongCny += cny;
+        } else if (p.payer === '知怡') {
+          paidZhiyiJpy += jpy;
+          paidZhiyiCny += cny;
+        } else {
+          paidSharedJpy += jpy;
+          paidSharedCny += cny;
+        }
+        const cur = byCat[p.category] || { jpy: 0, cny: 0 };
+        byCat[p.category] = { jpy: cur.jpy + jpy, cny: cur.cny + cny };
       }
     }
 
     // AA settlement between individual payers (shared pool counts as already split 50/50)
-    const aaDiff = (paidDongCny - paidZhiyiCny) / 2;
+    const aaDiffJpy = (paidDongJpy - paidZhiyiJpy) / 2;
+    const aaDiffCny = (paidDongCny - paidZhiyiCny) / 2;
 
     return {
       totalCny,
       totalJpy,
-      localCny,
-      prepaidCny,
+      localJpy,
+      prepaidJpy,
+      paidDongJpy,
       paidDongCny,
+      paidZhiyiJpy,
       paidZhiyiCny,
+      paidSharedJpy,
       paidSharedCny,
-      aaDiff,
-      byCat: Object.entries(byCat).sort((a, b) => b[1] - a[1]),
+      aaDiffJpy,
+      aaDiffCny,
+      byCat: Object.entries(byCat).sort((a, b) => b[1].jpy - a[1].jpy),
     };
   }, [expenses, scopeFilter, meta.jpyRate]);
 
@@ -95,7 +112,7 @@ export const BudgetView: React.FC = () => {
   const handleSaveRate = async () => {
     const parsed = Number(rateDraft);
     if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1) {
-      showToast('请输入有效汇率（如 0.048）', 'warn');
+      showToast('请输入有效汇率（如 0.0416）', 'warn');
       return;
     }
     await upsertRecord<MetaPayload>({
@@ -106,7 +123,7 @@ export const BudgetView: React.FC = () => {
       payload: { ...meta, jpyRate: parsed },
     });
     setRateEditing(false);
-    showToast(`已将汇率更新为 1 JPY = ${parsed} CNY`, 'success');
+    showToast(`已将汇率更新为 100 JPY ≈ ${(parsed * 100).toFixed(2)} RMB`, 'success');
   };
 
   const openAddExpense = () => {
@@ -148,12 +165,12 @@ export const BudgetView: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      {/* Compact JPY <-> CNY Live Converter + 5,500 JPY Tax-Free Indicator */}
+      {/* Compact JPY <-> RMB Live Converter + 5,500 JPY Tax-Free Indicator */}
       <section className="rounded-2xl border border-[#E5E0D5] bg-white p-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#1A1916]">
             <ArrowLeftRight className="h-4 w-4 text-[#264673]" />
-            <span>JPY ⇄ CNY 速算</span>
+            <span>JPY ⇄ RMB 实时换算</span>
           </div>
           {!rateEditing ? (
             <button
@@ -164,13 +181,13 @@ export const BudgetView: React.FC = () => {
               }}
               className="tnum rounded-lg bg-[#F6F4EE] px-2 py-0.5 text-[11.5px] font-medium text-[#5E5A51]"
             >
-              100 JPY ≈ {(meta.jpyRate * 100).toFixed(2)} CNY（改汇率）
+              100 JPY ≈ {(meta.jpyRate * 100).toFixed(2)} RMB（改汇率）
             </button>
           ) : (
             <div className="flex items-center gap-1">
               <input
                 type="number"
-                step="0.0005"
+                step="0.0001"
                 value={rateDraft}
                 onChange={(e) => setRateDraft(e.target.value)}
                 className="tnum w-20 rounded-lg border border-[#264673] px-2 py-0.5 text-[12px]"
@@ -200,26 +217,27 @@ export const BudgetView: React.FC = () => {
               JPY
             </span>
           </div>
-          <div className="tnum min-w-[118px] rounded-xl bg-[#264673]/[0.07] px-3 py-2 text-right">
+          <div className="tnum min-w-[122px] rounded-xl bg-[#264673]/[0.07] px-3 py-2 text-right">
             <div className="text-[11px] text-[#5E5A51]">折合人民币</div>
-            <div className="text-[15px] font-semibold text-[#264673]">{formatCny(convCnyVal)}</div>
+            <div className="text-[15px] font-semibold text-[#264673]">{formatRmb(convCnyVal)}</div>
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between text-[11.5px]">
+        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
           {convJpyNum >= 5500 ? (
             <span className="font-medium text-[#266041]">
-              已满 5,500 JPY 免税门槛（约退税 {formatJpy(convJpyNum * 0.0909)}）
+              已满 {formatJpyWithRmb(5500, meta.jpyRate)} 免税门槛（约退税 {formatJpyWithRmb(convJpyNum * 0.0909, meta.jpyRate)}）
             </span>
           ) : (
             <span className="text-[#5E5A51]">
-              距含税 5,500 JPY 免税门槛还差 <strong className="tnum">{formatJpy(taxFreeGap)}</strong>
+              距含税 {formatJpyWithRmb(5500, meta.jpyRate)} 免税门槛还差{' '}
+              <strong className="tnum">{formatJpyWithRmb(taxFreeGap, meta.jpyRate)}</strong>
             </span>
           )}
           <button
             type="button"
             onClick={() => setConvJpy('5500')}
-            className="text-[#264673] underline-offset-2 hover:underline"
+            className="shrink-0 text-[#264673] underline-offset-2 hover:underline"
           >
             试算免税线
           </button>
@@ -259,51 +277,61 @@ export const BudgetView: React.FC = () => {
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl bg-[#FAF9F5] p-3">
-            <div className="text-[11.5px] text-[#5E5A51]">当前筛选合计（CNY）</div>
+            <div className="text-[11.5px] text-[#5E5A51]">当前筛选合计（日元为主）</div>
             <div className="tnum mt-0.5 text-[20px] font-bold text-[#1A1916]">
-              {formatCny(summary.totalCny)}
+              {formatJpy(summary.totalJpy)}
             </div>
-            <div className="tnum mt-0.5 text-[11.5px] text-[#5E5A51]">
-              约 {formatJpy(summary.totalJpy)}
+            <div className="tnum mt-0.5 text-[12px] font-medium text-[#264673]">
+              约 {formatRmb(summary.totalCny)}
             </div>
           </div>
 
           <div className="rounded-xl bg-[#FAF9F5] p-3">
             <div className="text-[11.5px] text-[#5E5A51]">付款分工 & AA 结算</div>
             <div className="tnum mt-1 space-y-0.5 text-[12px] text-[#1A1916]">
-              <div>东东垫付：{formatCny(summary.paidDongCny)}</div>
-              <div>知怡垫付：{formatCny(summary.paidZhiyiCny)}</div>
-              <div className="text-[#5E5A51]">共同账户：{formatCny(summary.paidSharedCny)}</div>
+              <div>
+                东东垫付：{formatJpy(summary.paidDongJpy)}（约 {formatRmb(summary.paidDongCny)}）
+              </div>
+              <div>
+                知怡垫付：{formatJpy(summary.paidZhiyiJpy)}（约 {formatRmb(summary.paidZhiyiCny)}）
+              </div>
+              <div className="text-[#5E5A51]">
+                共同账户：{formatJpy(summary.paidSharedJpy)}（约 {formatRmb(summary.paidSharedCny)}）
+              </div>
             </div>
           </div>
         </div>
 
         <div className="mt-2.5 rounded-xl border border-[#EFECE4] bg-[#FAF9F5] px-3 py-2 text-[12.5px]">
-          {Math.abs(summary.aaDiff) < 1 ? (
+          {Math.abs(summary.aaDiffCny) < 1 ? (
             <span className="text-[#266041]">东东与知怡个人垫付已基本持平</span>
-          ) : summary.aaDiff > 0 ? (
+          ) : summary.aaDiffCny > 0 ? (
             <span className="text-[#1A1916]">
               个人垫付 AA 差额：知怡需转给东东{' '}
-              <strong className="tnum text-[#264673]">{formatCny(summary.aaDiff)}</strong>
+              <strong className="tnum text-[#264673]">
+                {formatJpy(summary.aaDiffJpy)}（约 {formatRmb(summary.aaDiffCny)}）
+              </strong>
             </span>
           ) : (
             <span className="text-[#1A1916]">
               个人垫付 AA 差额：东东需转给知怡{' '}
-              <strong className="tnum text-[#264673]">{formatCny(-summary.aaDiff)}</strong>
+              <strong className="tnum text-[#264673]">
+                {formatJpy(-summary.aaDiffJpy)}（约 {formatRmb(-summary.aaDiffCny)}）
+              </strong>
             </span>
           )}
         </div>
 
         {summary.byCat.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {summary.byCat.map(([cat, cny]) => (
+            {summary.byCat.map(([cat, vals]) => (
               <span
                 key={cat}
                 className="tnum rounded-lg bg-[#F6F4EE] px-2 py-1 text-[11.5px] text-[#5E5A51]"
               >
-                {cat} {formatCny(cny)}
+                {cat} {formatJpy(vals.jpy)}（约 {formatRmb(vals.cny)}）
               </span>
             ))}
           </div>
@@ -320,6 +348,7 @@ export const BudgetView: React.FC = () => {
 
         {filteredExpenses.map((rec) => {
           const p = rec.payload;
+          const jpy = toJpy(p.amount, p.currency);
           const cny = toCny(p.amount, p.currency);
           return (
             <div
@@ -345,16 +374,18 @@ export const BudgetView: React.FC = () => {
                   <span className="tnum text-[11px] text-[#8A8478]">{p.spentOn.slice(5)}</span>
                 </div>
                 <p className="mt-1 text-[14.5px] font-medium text-[#1A1916]">{p.title}</p>
-                {p.note && <p className="mt-0.5 text-[12px] text-[#5E5A51]">{p.note}</p>}
+                {p.note && (
+                  <p className="mt-0.5 text-[12px] text-[#5E5A51]">
+                    {annotateJpyText(p.note, meta.jpyRate)}
+                  </p>
+                )}
               </div>
 
               <div className="shrink-0 text-right">
                 <div className="tnum text-[14.5px] font-semibold text-[#1A1916]">
-                  {p.currency === 'JPY' ? formatJpy(p.amount) : formatCny(p.amount)}
+                  {formatJpy(jpy)}
                 </div>
-                {p.currency === 'JPY' && (
-                  <div className="tnum text-[11.5px] text-[#5E5A51]">≈ {formatCny(cny)}</div>
-                )}
+                <div className="tnum text-[11.5px] text-[#264673]">≈ {formatRmb(cny)}</div>
                 {editMode && (
                   <button
                     type="button"
@@ -379,7 +410,7 @@ export const BudgetView: React.FC = () => {
         open={Boolean(editingExp)}
         onClose={() => setEditingExp(null)}
         title={editingExp?.id ? '编辑账目' : '记一笔'}
-        subtitle="支持 JPY / CNY 双币种，自动按当前汇率折算"
+        subtitle="统一以日元（JPY）展示，并自动按当前汇率标注折合人民币（RMB）"
         footer={
           editingExp && (
             <div className="flex items-center gap-2">
@@ -457,8 +488,8 @@ export const BudgetView: React.FC = () => {
                   }
                   className="input-base"
                 >
-                  <option value="JPY">JPY</option>
-                  <option value="CNY">CNY</option>
+                  <option value="JPY">JPY（日元）</option>
+                  <option value="CNY">RMB（人民币）</option>
                 </select>
               </div>
             </div>

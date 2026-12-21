@@ -13,7 +13,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { StatusBadge } from '../components/StatusBadge';
 import type { TaxiCardTarget } from '../components/TaxiCardModal';
-import { buildMapsUrl, copyToClipboard, generateId } from '../lib/maps';
+import { annotateJpyText, buildMapsUrl, copyToClipboard, generateId } from '../lib/maps';
 import { useTrip } from '../lib/tripStore';
 import {
   FALLBACK_DAYS,
@@ -358,10 +358,12 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                   </div>
 
                   <div className="mt-2 space-y-1 text-[12.5px] text-[#36332D]">
-                    <p className="tnum font-medium text-[#1A1916]">参考价格：{r.priceText}</p>
+                    <p className="tnum font-medium text-[#1A1916]">
+                      参考价格：{annotateJpyText(r.priceText, meta.jpyRate)}
+                    </p>
                     {r.recommended && <p>推荐：{r.recommended}</p>}
                     {r.hours && <p>营业：{r.hours}{r.closedDays ? `（定休：${r.closedDays}）` : ''}</p>}
-                    {r.note && <p className="text-[#5E5A51]">{r.note}</p>}
+                    {r.note && <p className="text-[#5E5A51]">{annotateJpyText(r.note, meta.jpyRate)}</p>}
                     {r.jpAddress && <p className="text-[11.5px] text-[#6E695F]">{r.jpAddress}</p>}
                   </div>
 
@@ -533,7 +535,13 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                           </div>
                           {(m.time || m.priceText || m.note) && (
                             <p className="mt-0.5 pl-[62px] text-[12px] text-[#5E5A51]">
-                              {[m.time, m.priceText, m.note].filter(Boolean).join(' · ')}
+                              {[
+                                m.time,
+                                m.priceText ? annotateJpyText(m.priceText, meta.jpyRate) : undefined,
+                                m.note ? annotateJpyText(m.note, meta.jpyRate) : undefined,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </p>
                           )}
                         </div>
@@ -690,7 +698,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
               </div>
               <div>
                 <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">
-                  参考价（JPY）
+                  参考价（填 JPY，自动换算 RMB）
                 </label>
                 <input
                   value={editingRest.form.priceText}
@@ -945,7 +953,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">价格（JPY）</label>
+                <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">价格（填 JPY，自动换算 RMB）</label>
                 <input
                   value={editingMeal.form.priceText || ''}
                   onChange={(e) =>
