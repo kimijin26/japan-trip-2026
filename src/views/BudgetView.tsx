@@ -223,7 +223,30 @@ export const BudgetView: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
+        <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
+          {[
+            ['1000', '1,000'],
+            ['3000', '3,000'],
+            ['5500', '5,500 免税线'],
+            ['10000', '10,000'],
+            ['20000', '20,000'],
+          ].map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setConvJpy(val)}
+              className={`tnum min-h-[30px] shrink-0 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${
+                convJpy === val
+                  ? 'border-[#264673] bg-[#264673] text-white'
+                  : 'border-[#E5E0D5] bg-[#FAF9F5] text-[#5E5A51] active:bg-[#EFECE4]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
           {convJpyNum >= 5500 ? (
             <span className="font-medium text-[#266041]">
               已满 {formatJpyWithRmb(5500, meta.jpyRate)} 免税门槛（约退税 {formatJpyWithRmb(convJpyNum * 0.0909, meta.jpyRate)}）
@@ -234,13 +257,6 @@ export const BudgetView: React.FC = () => {
               <strong className="tnum">{formatJpyWithRmb(taxFreeGap, meta.jpyRate)}</strong>
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => setConvJpy('5500')}
-            className="shrink-0 text-[#264673] underline-offset-2 hover:underline"
-          >
-            试算免税线
-          </button>
         </div>
       </section>
 
@@ -493,6 +509,14 @@ export const BudgetView: React.FC = () => {
                 </select>
               </div>
             </div>
+
+            {editingExp.form.amount > 0 && (
+              <div className="tnum rounded-xl bg-[#264673]/[0.06] px-3 py-2 text-[12px] font-medium text-[#264673]">
+                自动换算：
+                {formatJpy(toJpy(editingExp.form.amount, editingExp.form.currency))}（约{' '}
+                {formatRmb(toCny(editingExp.form.amount, editingExp.form.currency))}）
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               <div>

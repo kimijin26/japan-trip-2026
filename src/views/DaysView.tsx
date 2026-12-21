@@ -1,21 +1,29 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   CarTaxiFront,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   CloudSnow,
   Copy,
   Edit3,
   MapPin,
   Navigation,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
+import { FujiForecastCard } from '../components/FujiForecastCard';
 import { StatusBadge } from '../components/StatusBadge';
 import type { TaxiCardTarget } from '../components/TaxiCardModal';
+import type { FujiForecastBundle } from '../lib/fujiWeather';
 import {
   annotateJpyText,
   buildDirectionsUrl,
@@ -31,6 +39,7 @@ import {
   type LegCategory,
   type LegPayload,
   type LegStatus,
+  type RestaurantPayload,
   type StayPayload,
   type TripRecord,
   type WeatherCityId,
@@ -42,6 +51,9 @@ interface DaysViewProps {
   weather: Partial<Record<WeatherCityId, CityWeatherData>>;
   onOpenWeather: (city: WeatherCityId) => void;
   onOpenTaxi: (target: TaxiCardTarget) => void;
+  fujiForecast: FujiForecastBundle | null;
+  fujiLoading: boolean;
+  onRefreshFuji: () => void;
 }
 
 const CATEGORY_LABELS: Record<LegCategory, string> = {
@@ -68,6 +80,24 @@ const EMPTY_LEG: LegPayload = {
   detail: '',
   alert: '',
   priceText: '',
+  recommended: '',
+  orderTip: '',
+};
+
+function splitDishes(recommended?: string): string[] {
+  if (!recommended) return [];
+  return recommended
+    .split(/[、,，｜|]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const STATUS_DOT_CLASS: Record<LegStatus, string> = {
+  booked: 'bg-[#266041] ring-[#266041]/20',
+  planned: 'bg-[#264673] ring-[#264673]/20',
+  tbd: 'bg-[#B23226] ring-[#B23226]/20',
+  done: 'bg-[#266041] ring-[#266041]/15',
+  skipped: 'bg-[#A39D91] ring-[#A39D91]/20',
 };
 
 export const DaysView: React.FC<DaysViewProps> = ({
@@ -76,6 +106,9 @@ export const DaysView: React.FC<DaysViewProps> = ({
   weather,
   onOpenWeather,
   onOpenTaxi,
+  fujiForecast,
+  fujiLoading,
+  onRefreshFuji,
 }) => {
   const { activeRecords, meta, editMode, upsertRecord, softDeleteRecord, reorderSubset, showToast } =
     useTrip();
@@ -88,13 +121,44 @@ export const DaysView: React.FC<DaysViewProps> = ({
     sortOrder: number;
     form: LegPayload;
   } | null>(null);
+  const [expandedTransit, setExpandedTransit] = useState<Record<string, boolean>>({});
+  const dayBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const el = dayBtnRefs.current[selectedDay];
+    if (el) {
+      el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+  }, [selectedDay]);
 
   const dayMeta = tripDays.find((d) => d.day === selectedDay) || tripDays[0];
+  const dayIndex = tripDays.findIndex((d) => d.day === dayMeta.day);
 
   const allLegs = useMemo(
     () => activeRecords.filter((r) => r.kind === 'leg') as TripRecord<LegPayload>[],
     [activeRecords]
   );
+
+  const restaurants = useMemo(
+    () => activeRecords.filter((r) => r.kind === 'restaurant') as TripRecord<RestaurantPayload>[],
+    [activeRecords]
+  );
+
+  const findMatchedRestaurant = (leg: LegPayload): RestaurantPayload | undefined => {
+    if (leg.category !== 'food') return undefined;
+    const jp = (leg.jpName || '').trim();
+    const mq = (leg.mapsQuery || '').trim();
+    if (!jp && !mq) return undefined;
+    const found = restaurants.find((r) => {
+      const rp = r.payload;
+      if (jp && rp.jpName && (rp.jpName === jp || jp.includes(rp.jpName) || rp.jpName.includes(jp))) {
+        return true;
+      }
+      if (mq && rp.mapsQuery && rp.mapsQuery === mq) return true;
+      return false;
+    });
+    return found?.payload;
+  };
 
   const dayLegs = useMemo(
     () =>
@@ -182,6 +246,8 @@ export const DaysView: React.FC<DaysViewProps> = ({
         detail: f.detail.trim(),
         alert: f.alert?.trim() || undefined,
         priceText: f.priceText?.trim() || undefined,
+        recommended: f.recommended?.trim() || undefined,
+        orderTip: f.orderTip?.trim() || undefined,
       },
     });
     showToast(editingLeg.id ? '已保存行程修改' : '已添加新行程', 'success');
@@ -209,29 +275,33 @@ export const DaysView: React.FC<DaysViewProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Horizontal 10-Day Switcher */}
-      <div className="sticky top-[53px] z-20 -mx-4 border-b border-[#E5E0D5] bg-[#F6F4EE]/95 px-4 py-2 backdrop-blur">
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+      <div className="sticky top-[54px] z-20 -mx-4 border-b border-[#E5E0D5] bg-[#F6F4EE]/95 px-4 py-2 backdrop-blur-md">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto py-0.5">
           {tripDays.map((d) => {
             const active = d.day === selectedDay;
             const tbdCount = dayTbdCounts[d.day] || 0;
             return (
               <button
                 key={d.day}
+                ref={(el) => {
+                  dayBtnRefs.current[d.day] = el;
+                }}
                 type="button"
                 onClick={() => onSelectDay(d.day)}
-                className={`relative flex shrink-0 flex-col items-center rounded-xl border px-3 py-1.5 transition ${
+                aria-current={active ? 'date' : undefined}
+                className={`relative flex min-h-[46px] min-w-[54px] shrink-0 flex-col items-center justify-center rounded-xl border px-3 py-1.5 transition-colors ${
                   active
-                    ? 'border-[#264673] bg-[#264673] text-white'
-                    : 'border-[#E5E0D5] bg-white text-[#1A1916]'
+                    ? 'border-[#264673] bg-[#264673] text-white shadow-[0_3px_10px_rgba(38,70,115,0.22)]'
+                    : 'border-[#E5E0D5] bg-white text-[#1A1916] active:bg-[#EFECE4]'
                 }`}
               >
-                <span className="tnum text-[11px] font-medium opacity-80">D{d.day}</span>
+                <span className="tnum text-[10.5px] font-medium opacity-80">D{d.day}</span>
                 <span className="tnum text-[13px] font-semibold leading-tight">{d.shortDate}</span>
                 {tbdCount > 0 && (
                   <span
-                    className={`absolute -top-1 -right-1 h-2 w-2 rounded-full ${
+                    className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-[#F6F4EE] ${
                       active ? 'bg-[#F5C16C]' : 'bg-[#B23226]'
                     }`}
                     title={`${tbdCount} 项待定`}
@@ -247,13 +317,13 @@ export const DaysView: React.FC<DaysViewProps> = ({
       <section className="rounded-2xl border border-[#E5E0D5] bg-white p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[12px] text-[#5E5A51]">
-              <span className="tnum font-medium text-[#264673]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[#5E5A51]">
+              <span className="tnum font-semibold text-[#264673]">
                 Day {dayMeta.day} · {dayMeta.shortDate} {dayMeta.weekday}
               </span>
               <span>{dayMeta.area}</span>
             </div>
-            <h2 className="mt-0.5 text-[18px] font-semibold leading-snug text-[#1A1916]">
+            <h2 className="mt-1 text-[18px] font-semibold leading-snug tracking-[-0.015em] text-[#1A1916]">
               {dayMeta.title}
             </h2>
           </div>
@@ -261,14 +331,14 @@ export const DaysView: React.FC<DaysViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenWeather(dayMeta.weatherCity)}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-left active:bg-[#EFECE4]"
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-left transition-colors active:bg-[#EFECE4]"
           >
-            <CloudSnow className="h-4 w-4 text-[#264673]" />
+            <CloudSnow className="h-4 w-4 text-[#264673]" aria-hidden="true" />
             <div>
               <div className="text-[11px] leading-none text-[#5E5A51]">
                 {WEATHER_CITIES[dayMeta.weatherCity].name}
               </div>
-              <div className="tnum mt-0.5 text-[12px] font-medium leading-none text-[#1A1916]">
+              <div className="tnum mt-1 text-[12px] font-medium leading-none text-[#1A1916]">
                 {weatherLabel}
               </div>
             </div>
@@ -276,17 +346,17 @@ export const DaysView: React.FC<DaysViewProps> = ({
         </div>
 
         {stayRecord && dayMeta.day < 10 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFECE4] bg-[#FAF9F5] px-3 py-2">
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFECE4] bg-[#FAF9F5] px-3 py-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-medium text-[#5E5A51]">当晚住宿</span>
                 <StatusBadge status={stayRecord.payload.status} />
               </div>
-              <p className="mt-0.5 truncate text-[13px] font-medium text-[#1A1916]">
+              <p className="mt-0.5 truncate text-[13.5px] font-medium text-[#1A1916]">
                 {stayRecord.payload.name}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -298,18 +368,18 @@ export const DaysView: React.FC<DaysViewProps> = ({
                     mapsQuery: stayRecord.payload.mapsQuery,
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-[#DCD6C8] bg-white px-2 py-1 text-[12px] font-medium text-[#1A1916] active:bg-[#EFECE4]"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCD6C8] bg-white px-2.5 py-1 text-[12px] font-medium text-[#1A1916] active:bg-[#EFECE4]"
               >
-                <CarTaxiFront className="h-3.5 w-3.5 text-[#264673]" />
+                <CarTaxiFront className="h-3.5 w-3.5 text-[#264673]" aria-hidden="true" />
                 打车卡
               </button>
               <a
                 href={buildMapsUrl(stayRecord.payload.mapsQuery, stayRecord.payload.jpName)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-[#264673] px-2 py-1 text-[12px] font-medium text-white"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#264673] px-2.5 py-1 text-[12px] font-medium text-white active:opacity-90"
               >
-                <MapPin className="h-3.5 w-3.5" />
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                 导航
               </a>
             </div>
@@ -317,15 +387,50 @@ export const DaysView: React.FC<DaysViewProps> = ({
         )}
 
         {dayMeta.summaryAlert && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B23226]/25 bg-[#B23226]/[0.05] px-3 py-2 text-[12.5px] leading-relaxed text-[#8F261C]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B23226]" />
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B23226]/25 bg-[#B23226]/[0.05] px-3 py-2.5 text-[12.5px] leading-relaxed text-[#8F261C]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B23226]" aria-hidden="true" />
             <span>{dayMeta.summaryAlert}</span>
           </div>
         )}
+
+        {/* Quick Prev / Next Day Controls */}
+        <div className="mt-3 flex items-center justify-between border-t border-[#F0EDE6] pt-2.5 text-[12px]">
+          <button
+            type="button"
+            disabled={dayIndex <= 0}
+            onClick={() => dayIndex > 0 && onSelectDay(tripDays[dayIndex - 1].day)}
+            className="inline-flex min-h-[34px] items-center gap-0.5 rounded-lg px-2 text-[#264673] font-medium disabled:opacity-35 active:bg-[#F6F4EE]"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            上一天
+          </button>
+          <span className="tnum text-[11.5px] text-[#5E5A51]">
+            当日 {dayLegs.length} 项安排 · {dayIndex + 1}/{tripDays.length}
+          </span>
+          <button
+            type="button"
+            disabled={dayIndex >= tripDays.length - 1}
+            onClick={() => dayIndex < tripDays.length - 1 && onSelectDay(tripDays[dayIndex + 1].day)}
+            className="inline-flex min-h-[34px] items-center gap-0.5 rounded-lg px-2 text-[#264673] font-medium disabled:opacity-35 active:bg-[#F6F4EE]"
+          >
+            下一天
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
+      {/* Dedicated Mount Fuji Daily Visibility Forecast Card on Day 1 & Day 2 */}
+      {(selectedDay === 1 || selectedDay === 2) && (
+        <FujiForecastCard
+          forecast={fujiForecast}
+          loading={fujiLoading}
+          onRefresh={onRefreshFuji}
+          defaultDate={selectedDay === 1 ? '2026-12-30' : '2026-12-30'}
+        />
+      )}
+
       {/* Timeline Legs */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {dayLegs.length === 0 && (
           <div className="rounded-2xl border border-dashed border-[#D6D0C2] bg-white/70 p-6 text-center text-[13px] text-[#5E5A51]">
             这一天还没有安排行程。打开右上角「编辑」可随时添加。
@@ -336,6 +441,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
           const leg = rec.payload;
           const isDone = leg.status === 'done';
           const isSkipped = leg.status === 'skipped';
+          const isLast = index === dayLegs.length - 1;
           const hasLocation = Boolean(leg.mapsQuery || leg.jpAddress);
           const originQuery =
             leg.originMapsQuery ||
@@ -346,73 +452,147 @@ export const DaysView: React.FC<DaysViewProps> = ({
             leg.mapsQuery || [leg.jpName, leg.jpAddress].filter(Boolean).join(' ');
           const hasDirections = Boolean(originQuery && destQuery && originQuery !== destQuery);
 
-          return (
-            <article
-              key={rec.id}
-              onClick={() => {
-                if (editMode) openEditLeg(rec);
-              }}
-              className={`rounded-2xl border bg-white p-3.5 transition ${
-                editMode ? 'cursor-pointer border-[#264673]/35 active:bg-[#FAF9F5]' : 'border-[#E5E0D5]'
-              } ${isDone || isSkipped ? 'opacity-70' : ''}`}
-            >
-              <div className="flex items-start gap-3">
-                {/* Time Rail */}
-                <div className="w-[48px] shrink-0 pt-0.5">
-                  <div className="tnum text-[14px] font-semibold text-[#264673]">{leg.time}</div>
-                  <div className="mt-1 inline-block rounded bg-[#EFECE4] px-1.5 py-0.5 text-[10px] font-medium text-[#5E5A51]">
-                    {CATEGORY_LABELS[leg.category]}
-                  </div>
-                </div>
+          const matchedRest = findMatchedRestaurant(leg);
+          const dishes = splitDishes(leg.recommended || matchedRest?.recommended);
+          const orderTip = leg.orderTip || matchedRest?.orderTip;
 
-                {/* Main Content */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
+          const transitCount = leg.transitSteps?.length || 0;
+          const transitExpanded =
+            transitCount <= 1 ? true : Boolean(expandedTransit[rec.id]);
+
+          return (
+            <div key={rec.id} className="relative flex items-stretch gap-2.5">
+              {/* Left Timeline Spine */}
+              <div className="flex w-[46px] shrink-0 flex-col items-center pt-3.5">
+                <div className="tnum text-[13.5px] font-bold leading-none text-[#264673]">
+                  {leg.time}
+                </div>
+                <div
+                  className={`mt-2 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ring-4 ${
+                    STATUS_DOT_CLASS[leg.status]
+                  }`}
+                  aria-hidden="true"
+                >
+                  {isDone && <Check className="h-2.5 w-2.5 text-white" />}
+                </div>
+                {!isLast && (
+                  <div
+                    className="mt-1.5 w-[1.5px] flex-1 rounded-full bg-[#DDD6C7]"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+
+              {/* Main Card */}
+              <article
+                onClick={() => {
+                  if (editMode) openEditLeg(rec);
+                }}
+                className={`min-w-0 flex-1 rounded-2xl border bg-white p-3.5 transition-colors ${
+                  editMode ? 'cursor-pointer border-[#264673]/40 active:bg-[#FAF9F5]' : 'border-[#E5E0D5]'
+                } ${isDone || isSkipped ? 'opacity-72' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="mb-1 flex items-center gap-1.5">
+                      <span className="rounded-md bg-[#EFECE4] px-1.5 py-0.5 text-[10.5px] font-medium text-[#5E5A51]">
+                        {CATEGORY_LABELS[leg.category]}
+                      </span>
+                      {leg.duration && (
+                        <span className="tnum text-[11px] text-[#5E5A51]">约 {leg.duration.replace(/^约/, '')}</span>
+                      )}
+                    </div>
                     <h3
-                      className={`text-[15px] font-semibold leading-snug text-[#1A1916] ${
+                      className={`text-[15.5px] font-semibold leading-snug text-[#1A1916] ${
                         isSkipped ? 'line-through' : ''
                       }`}
                     >
                       {leg.title}
                     </h3>
-                    <StatusBadge status={leg.status} />
                   </div>
+                  <StatusBadge status={leg.status} />
+                </div>
 
-                  {leg.jpName && (
-                    <p className="mt-0.5 text-[12px] text-[#5E5A51]">
-                      {leg.jpName}
-                      {leg.romaji ? ` · ${leg.romaji}` : ''}
-                    </p>
-                  )}
+                {leg.jpName && (
+                  <p className="mt-1 text-[12px] text-[#5E5A51]">
+                    {leg.jpName}
+                    {leg.romaji ? ` · ${leg.romaji}` : ''}
+                  </p>
+                )}
 
-                  {(leg.duration || leg.priceText) && (
-                    <div className="mt-1.5 flex flex-wrap gap-2 text-[12px]">
-                      {leg.duration && (
-                        <span className="tnum rounded-md bg-[#F6F4EE] px-2 py-0.5 text-[#5E5A51]">
-                          耗时 {leg.duration}
-                        </span>
-                      )}
-                      {leg.priceText && (
-                        <span className="tnum rounded-md bg-[#F6F4EE] px-2 py-0.5 font-medium text-[#1A1916]">
-                          {annotateJpyText(leg.priceText, meta.jpyRate)}
-                        </span>
-                      )}
+                {leg.priceText && (
+                  <div className="mt-2">
+                    <span className="tnum inline-block rounded-lg bg-[#F6F4EE] px-2.5 py-1 text-[12px] font-semibold text-[#1A1916]">
+                      {annotateJpyText(leg.priceText, meta.jpyRate)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Signature Dish Highlight for Food Legs */}
+                {(dishes.length > 0 || orderTip) && (
+                  <div
+                    className="mt-2.5 rounded-xl border border-[#E8DCC4] bg-[#FAF6EC] p-2.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center gap-1 text-[11.5px] font-semibold text-[#8A510A]">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#A65E09]" aria-hidden="true" />
+                      <span>必点推荐 · 什么好吃</span>
                     </div>
-                  )}
-
-                  {leg.detail && (
-                    <p className="mt-2 text-[13px] leading-relaxed text-[#36332D]">
-                      {annotateJpyText(leg.detail, meta.jpyRate)}
-                    </p>
-                  )}
-
-                  {leg.transitSteps && leg.transitSteps.length > 0 && (
-                    <div className="mt-2.5 rounded-xl border border-[#264673]/20 bg-[#264673]/[0.04] p-2.5">
-                      <div className="mb-1.5 text-[11.5px] font-semibold text-[#264673]">
-                        手把手交通与防迷路指引
+                    {dishes.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {dishes.map((dish) => (
+                          <button
+                            key={dish}
+                            type="button"
+                            onClick={() => handleCopy(dish, `已复制菜名「${dish}」`)}
+                            className="rounded-full border border-[#E6D9BE] bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#1A1916] active:bg-[#F3E9D2]"
+                          >
+                            {dish}
+                          </button>
+                        ))}
                       </div>
-                      <ol className="space-y-1.5 text-[12.5px] leading-relaxed text-[#25231F]">
-                        {leg.transitSteps.map((step, sIdx) => (
+                    )}
+                    {orderTip && (
+                      <p className="mt-1.5 text-[12px] leading-relaxed text-[#574221]">
+                        {annotateJpyText(orderTip, meta.jpyRate)}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {leg.detail && (
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#36332D]">
+                    {annotateJpyText(leg.detail, meta.jpyRate)}
+                  </p>
+                )}
+
+                {transitCount > 0 && (
+                  <div
+                    className="mt-2.5 rounded-xl border border-[#264673]/18 bg-[#264673]/[0.04]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedTransit((prev) => ({ ...prev, [rec.id]: !transitExpanded }))
+                      }
+                      aria-expanded={transitExpanded}
+                      className="flex min-h-[38px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12px] font-semibold text-[#264673]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        手把手防迷路交通指引（{transitCount} 步）
+                      </span>
+                      {transitCount > 1 &&
+                        (transitExpanded ? (
+                          <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ))}
+                    </button>
+                    {transitExpanded && (
+                      <ol className="space-y-2 border-t border-[#264673]/12 px-3 py-2.5 text-[12.5px] leading-relaxed text-[#25231F]">
+                        {leg.transitSteps!.map((step, sIdx) => (
                           <li key={sIdx} className="flex items-start gap-2">
                             <span className="tnum mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#264673] text-[10px] font-bold text-white">
                               {sIdx + 1}
@@ -421,125 +601,125 @@ export const DaysView: React.FC<DaysViewProps> = ({
                           </li>
                         ))}
                       </ol>
-                    </div>
-                  )}
-
-                  {leg.alert && (
-                    <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-[#A65E09]/25 bg-[#A65E09]/[0.06] px-2.5 py-1.5 text-[12px] leading-relaxed text-[#824906]">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A65E09]" />
-                      <span>{annotateJpyText(leg.alert, meta.jpyRate)}</span>
-                    </div>
-                  )}
-
-                  {leg.jpAddress && (
-                    <p className="mt-2 text-[11.5px] text-[#6E695F]">{leg.jpAddress}</p>
-                  )}
-
-                  {/* Actions Row */}
-                  <div
-                    className="mt-2.5 flex flex-wrap items-center gap-1.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {hasDirections && (
-                      <a
-                        href={buildDirectionsUrl(originQuery!, destQuery)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#264673] px-2.5 py-1 text-[12px] font-medium text-white active:opacity-90"
-                      >
-                        <Navigation className="h-3 w-3" />
-                        路线换乘
-                      </a>
-                    )}
-                    {hasLocation && (
-                      <a
-                        href={buildMapsUrl(leg.mapsQuery, `${leg.jpName || ''} ${leg.jpAddress || ''}`)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#264673]/10 px-2.5 py-1 text-[12px] font-medium text-[#264673] active:bg-[#264673]/20"
-                      >
-                        <MapPin className="h-3.5 w-3.5" />
-                        {hasDirections ? '终点定位' : 'Google Maps'}
-                      </a>
-                    )}
-                    {leg.jpAddress && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(leg.jpAddress!)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
-                      >
-                        <Copy className="h-3 w-3" />
-                        复制地址
-                      </button>
-                    )}
-                    {leg.jpName && leg.jpAddress && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenTaxi({
-                            cnName: leg.title,
-                            jpName: leg.jpName!,
-                            romaji: leg.romaji,
-                            jpAddress: leg.jpAddress!,
-                            mapsQuery: leg.mapsQuery,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
-                      >
-                        <CarTaxiFront className="h-3 w-3" />
-                        打车卡
-                      </button>
-                    )}
-
-                    {editMode && (
-                      <div className="ml-auto flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDoneToggle(rec)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-white px-2 py-1 text-[12px] text-[#266041]"
-                          title="标记已去/恢复"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {isDone ? '恢复' : '已去'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          onClick={() => handleMove(index, -1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E5E0D5] bg-white text-[#5E5A51] disabled:opacity-30"
-                          aria-label="上移"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === dayLegs.length - 1}
-                          onClick={() => handleMove(index, 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E5E0D5] bg-white text-[#5E5A51] disabled:opacity-30"
-                          aria-label="下移"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditLeg(rec)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#264673] px-2 py-1 text-[12px] font-medium text-white"
-                        >
-                          <Edit3 className="h-3 w-3" />
-                          编辑
-                        </button>
-                      </div>
                     )}
                   </div>
+                )}
+
+                {leg.alert && (
+                  <div className="mt-2.5 flex items-start gap-1.5 rounded-xl border border-[#A65E09]/25 bg-[#A65E09]/[0.06] px-2.5 py-2 text-[12px] leading-relaxed text-[#824906]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A65E09]" aria-hidden="true" />
+                    <span>{annotateJpyText(leg.alert, meta.jpyRate)}</span>
+                  </div>
+                )}
+
+                {leg.jpAddress && (
+                  <p className="mt-2 text-[11.5px] text-[#6E695F]">{leg.jpAddress}</p>
+                )}
+
+                {/* Actions Row */}
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {hasDirections && (
+                    <a
+                      href={buildDirectionsUrl(originQuery!, destQuery)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#264673] px-3 py-1.5 text-[12px] font-medium text-white active:opacity-90"
+                    >
+                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                      路线换乘
+                    </a>
+                  )}
+                  {hasLocation && (
+                    <a
+                      href={buildMapsUrl(leg.mapsQuery, `${leg.jpName || ''} ${leg.jpAddress || ''}`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#264673]/10 px-3 py-1.5 text-[12px] font-medium text-[#264673] active:bg-[#264673]/18"
+                    >
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      {hasDirections ? '终点定位' : 'Google Maps'}
+                    </a>
+                  )}
+                  {leg.jpAddress && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(leg.jpAddress!)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      复制地址
+                    </button>
+                  )}
+                  {leg.jpName && leg.jpAddress && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenTaxi({
+                          cnName: leg.title,
+                          jpName: leg.jpName!,
+                          romaji: leg.romaji,
+                          jpAddress: leg.jpAddress!,
+                          mapsQuery: leg.mapsQuery,
+                        })
+                      }
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
+                    >
+                      <CarTaxiFront className="h-3.5 w-3.5" aria-hidden="true" />
+                      打车卡
+                    </button>
+                  )}
 
                   {editMode && (
-                    <p className="mt-2 text-[11px] text-[#8A8478]">
-                      最后更新：{rec.updated_by} · {formatRelativeTime(rec.updated_at)}
-                    </p>
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDoneToggle(rec)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E5E0D5] bg-white px-2.5 py-1 text-[12px] text-[#266041]"
+                        title="标记已去/恢复"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isDone ? '恢复' : '已去'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        onClick={() => handleMove(index, -1)}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E0D5] bg-white text-[#5E5A51] disabled:opacity-30"
+                        aria-label="上移"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={index === dayLegs.length - 1}
+                        onClick={() => handleMove(index, 1)}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5E0D5] bg-white text-[#5E5A51] disabled:opacity-30"
+                        aria-label="下移"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditLeg(rec)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#264673] px-2.5 py-1 text-[12px] font-medium text-white"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                        编辑
+                      </button>
+                    </div>
                   )}
                 </div>
-              </div>
-            </article>
+
+                {editMode && (
+                  <p className="mt-2 text-[11px] text-[#8A8478]">
+                    最后更新：{rec.updated_by} · {formatRelativeTime(rec.updated_at)}
+                  </p>
+                )}
+              </article>
+            </div>
           );
         })}
 
@@ -547,9 +727,9 @@ export const DaysView: React.FC<DaysViewProps> = ({
           <button
             type="button"
             onClick={openAddLeg}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#264673]/50 bg-[#264673]/[0.04] py-3.5 text-[14px] font-medium text-[#264673] active:bg-[#264673]/10"
+            className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#264673]/50 bg-[#264673]/[0.04] py-3.5 text-[14px] font-medium text-[#264673] active:bg-[#264673]/10"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             给 Day {selectedDay}（{dayMeta.shortDate}）添加一条行程
           </button>
         )}

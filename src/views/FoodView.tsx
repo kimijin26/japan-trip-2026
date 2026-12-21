@@ -2,12 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   CalendarPlus,
   CarTaxiFront,
+  Clock,
   Copy,
   Edit3,
   ExternalLink,
   MapPin,
   Plus,
   Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
@@ -55,6 +57,7 @@ const EMPTY_RESTAURANT: RestaurantPayload = {
   status: '备选',
   priceText: '',
   recommended: '',
+  orderTip: '',
   hours: '',
   closedDays: '',
   jpAddress: '',
@@ -63,13 +66,21 @@ const EMPTY_RESTAURANT: RestaurantPayload = {
   sourceUrl: '',
 };
 
+function splitDishes(recommended?: string): string[] {
+  if (!recommended) return [];
+  return recommended
+    .split(/[、,，｜|]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) => {
   const { activeRecords, meta, editMode, upsertRecord, softDeleteRecord, showToast } = useTrip();
   const tripDays = meta.days && meta.days.length > 0 ? meta.days : FALLBACK_DAYS;
 
   const [subTab, setSubTab] = useState<'pool' | 'daily'>('pool');
   const [cityFilter, setCityFilter] = useState<'全部' | RestaurantCity>('全部');
-  const [statusFilter, setStatusFilter] = useState<'全部' | '已订' | '待处理' | '备选'>('全部');
+  const [statusFilter, setStatusFilter] = useState<'全部' | '已订' | '元旦营业' | '待处理' | '备选'>('全部');
   const [searchText, setSearchText] = useState('');
 
   const [editingRest, setEditingRest] = useState<{
@@ -101,12 +112,24 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
     [activeRecords]
   );
 
+  const cityCounts = useMemo(() => {
+    const counts: Record<string, number> = { 全部: restaurants.length };
+    for (const r of restaurants) {
+      counts[r.payload.city] = (counts[r.payload.city] || 0) + 1;
+    }
+    return counts;
+  }, [restaurants]);
+
   const filteredRestaurants = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return restaurants.filter((r) => {
       const p = r.payload;
       if (cityFilter !== '全部' && p.city !== cityFilter) return false;
       if (statusFilter === '已订' && !['已订', '已定首选'].includes(p.status)) return false;
+      if (statusFilter === '元旦营业') {
+        const metaStr = `${p.dayHint || ''} ${p.hours || ''} ${p.note || ''}`;
+        if (!/元旦营业|元旦照常|元旦特别|元旦正常|全年无休/.test(metaStr)) return false;
+      }
       if (
         statusFilter === '待处理' &&
         !['待取号', '待决抢位', '待酒店代订', '待确认', '未定'].includes(p.status)
@@ -115,7 +138,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
       }
       if (statusFilter === '备选' && p.status !== '备选') return false;
       if (q) {
-        const hay = `${p.name} ${p.jpName} ${p.romaji} ${p.area} ${p.recommended || ''} ${p.note || ''}`.toLowerCase();
+        const hay = `${p.name} ${p.jpName} ${p.romaji} ${p.area} ${p.recommended || ''} ${p.orderTip || ''} ${p.note || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -169,6 +192,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
         mapsQuery,
         dayHint: f.dayHint?.trim() || undefined,
         recommended: f.recommended?.trim() || undefined,
+        orderTip: f.orderTip?.trim() || undefined,
         hours: f.hours?.trim() || undefined,
         closedDays: f.closedDays?.trim() || undefined,
         note: f.note?.trim() || undefined,
@@ -203,7 +227,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
         category: 'food',
         status: p.status === '已订' ? 'booked' : 'planned',
         priceText: p.priceText,
-        detail: [p.recommended ? `推荐：${p.recommended}` : '', p.hours ? `营业：${p.hours}` : '', p.note || '']
+        recommended: p.recommended,
+        orderTip: p.orderTip,
+        detail: [p.hours ? `营业：${p.hours}` : '', p.note || '']
           .filter(Boolean)
           .join('；'),
       },
@@ -274,44 +300,53 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
       {subTab === 'pool' ? (
         <>
           {/* Filters */}
-          <div className="space-y-2 rounded-2xl border border-[#E5E0D5] bg-white p-3">
+          <div className="space-y-2.5 rounded-2xl border border-[#E5E0D5] bg-white p-3.5">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8A8478]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8A8478]" aria-hidden="true" />
               <input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="搜店名、菜品、商圈（如 烧肉 / 银座 / 芝士）"
-                className="w-full rounded-xl border border-[#E5E0D5] bg-[#FAF9F5] py-2 pr-3 pl-9 text-[13px] text-[#1A1916] focus:border-[#264673] focus:bg-white focus:outline-none"
+                placeholder="搜店名、招牌菜、商圈（如 牛舌 / 乌冬 / 芝士 / 浅草）"
+                className="w-full rounded-xl border border-[#E5E0D5] bg-[#FAF9F5] py-2.5 pr-3 pl-9 text-[13.5px] text-[#1A1916] focus:border-[#264673] focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-              {CITIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCityFilter(c)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-medium ${
-                    cityFilter === c
-                      ? 'bg-[#264673] text-white'
-                      : 'bg-[#F6F4EE] text-[#5E5A51]'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
+            <div className="no-scrollbar flex gap-2 overflow-x-auto">
+              {CITIES.map((c) => {
+                const count = cityCounts[c] || 0;
+                if (c !== '全部' && count === 0) return null;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCityFilter(c)}
+                    className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${
+                      cityFilter === c
+                        ? 'bg-[#264673] text-white'
+                        : 'bg-[#F6F4EE] text-[#5E5A51] active:bg-[#EFECE4]'
+                    }`}
+                  >
+                    <span>{c}</span>
+                    <span className={`tnum text-[11px] ${cityFilter === c ? 'text-white/80' : 'text-[#8A8478]'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex gap-1.5">
-              {(['全部', '已订', '待处理', '备选'] as const).map((st) => (
+            <div className="no-scrollbar flex gap-2 overflow-x-auto">
+              {(['全部', '已订', '元旦营业', '待处理', '备选'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg border px-2 py-0.5 text-[11.5px] font-medium ${
+                  className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
                     statusFilter === st
-                      ? 'border-[#1A1916] bg-[#1A1916] text-white'
-                      : 'border-[#E5E0D5] bg-white text-[#5E5A51]'
+                      ? st === '元旦营业'
+                        ? 'border-[#266041] bg-[#266041] text-white'
+                        : 'border-[#1A1916] bg-[#1A1916] text-white'
+                      : 'border-[#E5E0D5] bg-white text-[#5E5A51] active:bg-[#F6F4EE]'
                   }`}
                 >
                   {st}
@@ -321,7 +356,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
           </div>
 
           {/* Restaurant List */}
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {filteredRestaurants.length === 0 && (
               <div className="rounded-2xl border border-dashed border-[#D6D0C2] bg-white/70 p-6 text-center text-[13px] text-[#5E5A51]">
                 没有匹配的餐厅，点右上角「+ 加餐厅」随时录入新发现的好店。
@@ -330,15 +365,16 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
 
             {filteredRestaurants.map((rec) => {
               const r = rec.payload;
+              const dishes = splitDishes(r.recommended);
               return (
                 <article
                   key={rec.id}
-                  className="rounded-2xl border border-[#E5E0D5] bg-white p-3.5"
+                  className="rounded-2xl border border-[#E5E0D5] bg-white p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-[#EFECE4] px-1.5 py-0.5 text-[11px] font-medium text-[#5E5A51]">
+                        <span className="rounded-md bg-[#EFECE4] px-2 py-0.5 text-[11px] font-medium text-[#5E5A51]">
                           {r.city}
                           {r.area ? ` · ${r.area}` : ''}
                         </span>
@@ -348,8 +384,10 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-1 text-[15px] font-semibold text-[#1A1916]">{r.name}</h3>
-                      <p className="text-[12px] text-[#5E5A51]">
+                      <h3 className="mt-1.5 text-[15.5px] font-semibold leading-snug text-[#1A1916]">
+                        {r.name}
+                      </h3>
+                      <p className="mt-0.5 text-[12px] text-[#5E5A51]">
                         {r.jpName}
                         {r.romaji ? ` · ${r.romaji}` : ''}
                       </p>
@@ -357,24 +395,72 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                     <StatusBadge status={r.status} />
                   </div>
 
-                  <div className="mt-2 space-y-1 text-[12.5px] text-[#36332D]">
-                    <p className="tnum font-medium text-[#1A1916]">
-                      参考价格：{annotateJpyText(r.priceText, meta.jpyRate)}
-                    </p>
-                    {r.recommended && <p>推荐：{r.recommended}</p>}
-                    {r.hours && <p>营业：{r.hours}{r.closedDays ? `（定休：${r.closedDays}）` : ''}</p>}
+                  {/* Price Pill */}
+                  <div className="mt-2.5">
+                    <span className="tnum inline-block rounded-lg bg-[#F6F4EE] px-2.5 py-1 text-[12.5px] font-semibold text-[#1A1916]">
+                      {annotateJpyText(r.priceText, meta.jpyRate)}
+                    </span>
+                  </div>
+
+                  {/* Signature Dishes & What's Tasty Callout */}
+                  {(dishes.length > 0 || r.orderTip) && (
+                    <div className="mt-3 rounded-xl border border-[#E8DCC4] bg-[#FAF6EC] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#8A510A]">
+                          <Sparkles className="h-3.5 w-3.5 text-[#A65E09]" aria-hidden="true" />
+                          必点推荐 · 什么好吃
+                        </span>
+                        <span className="text-[10.5px] text-[#8F764A]">点菜名可复制</span>
+                      </div>
+                      {dishes.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {dishes.map((dish) => (
+                            <button
+                              key={dish}
+                              type="button"
+                              onClick={async () => {
+                                const ok = await copyToClipboard(dish);
+                                showToast(ok ? `已复制「${dish}」` : '复制失败', ok ? 'success' : 'warn');
+                              }}
+                              className="rounded-full border border-[#E6D9BE] bg-white px-2.5 py-1 text-[12px] font-medium text-[#1A1916] transition-colors active:bg-[#F3E9D2]"
+                            >
+                              {dish}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {r.orderTip && (
+                        <p className="mt-2 text-[12.5px] leading-relaxed text-[#574221]">
+                          {annotateJpyText(r.orderTip, meta.jpyRate)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Practical Metadata */}
+                  <div className="mt-2.5 space-y-1 text-[12.5px] leading-relaxed text-[#36332D]">
+                    {r.hours && (
+                      <p className="flex items-start gap-1.5">
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8A8478]" aria-hidden="true" />
+                        <span>
+                          {r.hours}
+                          {r.closedDays ? `（定休：${r.closedDays}）` : ''}
+                        </span>
+                      </p>
+                    )}
                     {r.note && <p className="text-[#5E5A51]">{annotateJpyText(r.note, meta.jpyRate)}</p>}
                     {r.jpAddress && <p className="text-[11.5px] text-[#6E695F]">{r.jpAddress}</p>}
                   </div>
 
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {/* Roomy Touch Actions */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <a
                       href={buildMapsUrl(r.mapsQuery, `${r.jpName} ${r.jpAddress}`)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#264673]/10 px-2.5 py-1 text-[12px] font-medium text-[#264673]"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#264673]/10 px-3 py-1.5 text-[12px] font-medium text-[#264673] active:bg-[#264673]/18"
                     >
-                      <MapPin className="h-3.5 w-3.5" />
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                       Google Maps
                     </a>
                     {r.jpAddress && (
@@ -384,9 +470,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                           const ok = await copyToClipboard(r.jpAddress);
                           showToast(ok ? '已复制日文地址' : '复制失败', ok ? 'success' : 'warn');
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12px] text-[#5E5A51]"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
                       >
-                        <Copy className="h-3 w-3" />
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         复制地址
                       </button>
                     )}
@@ -402,9 +488,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                             mapsQuery: r.mapsQuery,
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12px] text-[#5E5A51]"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
                       >
-                        <CarTaxiFront className="h-3 w-3" />
+                        <CarTaxiFront className="h-3.5 w-3.5" aria-hidden="true" />
                         打车卡
                       </button>
                     )}
@@ -417,9 +503,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                           time: '18:30',
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#266041]/30 bg-[#266041]/[0.07] px-2.5 py-1 text-[12px] font-medium text-[#266041]"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#266041]/30 bg-[#266041]/[0.08] px-3 py-1.5 text-[12px] font-medium text-[#266041] active:bg-[#266041]/15"
                     >
-                      <CalendarPlus className="h-3.5 w-3.5" />
+                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
                       排入行程
                     </button>
                     {r.sourceUrl && (
@@ -427,10 +513,10 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                         href={r.sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 rounded-lg border border-[#E5E0D5] px-2 py-1 text-[12px] text-[#5E5A51]"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E5E0D5] px-2.5 py-1.5 text-[12px] text-[#5E5A51]"
                       >
                         链接
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     )}
                     {editMode && (
@@ -443,9 +529,9 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                             form: { ...EMPTY_RESTAURANT, ...r },
                           })
                         }
-                        className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#264673] px-2 py-1 text-[12px] font-medium text-white"
+                        className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#264673] px-3 py-1.5 text-[12px] font-medium text-white"
                       >
-                        <Edit3 className="h-3 w-3" />
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         编辑
                       </button>
                     )}
@@ -764,7 +850,42 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
 
             <div>
               <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">
-                推荐菜 / 备注
+                必点推荐菜（用顿号「、」隔开）
+              </label>
+              <input
+                value={editingRest.form.recommended || ''}
+                onChange={(e) =>
+                  setEditingRest({
+                    ...editingRest,
+                    form: { ...editingRest.form, recommended: e.target.value },
+                  })
+                }
+                placeholder="如：厚切牛舌、和牛横膈膜、冷面"
+                className="input-base"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">
+                什么好吃 / 点单攻略
+              </label>
+              <textarea
+                rows={2}
+                value={editingRest.form.orderTip || ''}
+                onChange={(e) =>
+                  setEditingRest({
+                    ...editingRest,
+                    form: { ...editingRest.form, orderTip: e.target.value },
+                  })
+                }
+                placeholder="口感亮点、推荐辣度/吃法、点单避坑…"
+                className="input-base"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-[#5E5A51]">
+                预约 / 实用备注
               </label>
               <textarea
                 rows={2}
@@ -775,7 +896,7 @@ export const FoodView: React.FC<FoodViewProps> = ({ onJumpToDay, onOpenTaxi }) =
                     form: { ...editingRest.form, note: e.target.value },
                   })
                 }
-                placeholder="必点菜、是否需预约、现金限制等"
+                placeholder="是否需预约、排队建议、现金/刷卡限制等"
                 className="input-base"
               />
             </div>

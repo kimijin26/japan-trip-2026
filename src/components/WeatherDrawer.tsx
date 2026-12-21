@@ -1,6 +1,8 @@
 import React from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { FujiForecastCard } from './FujiForecastCard';
+import type { FujiForecastBundle } from '../lib/fujiWeather';
 import { WEATHER_CITIES, weatherCodeLabel, type CityWeatherData } from '../lib/weather';
 import type { WeatherCityId } from '../types/trip';
 
@@ -11,6 +13,9 @@ interface WeatherDrawerProps {
   loading: boolean;
   onRefresh: () => void;
   highlightCity?: WeatherCityId;
+  fujiForecast: FujiForecastBundle | null;
+  fujiLoading: boolean;
+  onRefreshFuji: () => void;
 }
 
 const CITY_ORDER: WeatherCityId[] = ['fuji', 'tokyo', 'sapporo', 'toya', 'hakodate'];
@@ -22,26 +27,36 @@ export const WeatherDrawer: React.FC<WeatherDrawerProps> = ({
   loading,
   onRefresh,
   highlightCity,
+  fujiForecast,
+  fujiLoading,
+  onRefreshFuji,
 }) => {
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="5 城实时天气与预报"
-      subtitle="数据源：Open-Meteo（每小时自动缓存，附日本气象厅 JMA 入口）"
+      title="5 城天气 & 富士山能见度监测"
+      subtitle="三模型每日自动检测（JMA + ECMWF + GFS），附 fuji-san.info 与实时监控"
       footer={
         <button
           type="button"
           onClick={onRefresh}
-          disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCD6C8] bg-white py-2.5 text-[14px] font-medium text-[#1A1916] active:bg-[#F6F4EE] disabled:opacity-50"
+          disabled={loading || fujiLoading}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCD6C8] bg-white py-2.5 text-[14px] font-medium text-[#1A1916] active:bg-[#F6F4EE] disabled:opacity-50"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          {loading ? '正在刷新天气…' : '立即刷新 5 城天气'}
+          <RefreshCw className={`h-4 w-4 ${loading || fujiLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          {loading || fujiLoading ? '正在刷新天气与富士山监测…' : '立即刷新 5 城天气 & 富士山指数'}
         </button>
       }
     >
       <div className="space-y-3">
+        <FujiForecastCard
+          forecast={fujiForecast}
+          loading={fujiLoading}
+          onRefresh={onRefreshFuji}
+          defaultDate="2026-12-30"
+          compact
+        />
         {CITY_ORDER.map((id) => {
           const cfg = WEATHER_CITIES[id];
           const data = weather[id];

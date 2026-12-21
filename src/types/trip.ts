@@ -32,7 +32,9 @@ export interface LegPayload {
   duration?: string;       // e.g. "约1h40m"
   detail: string;          // Practical notes, rules, reminders
   alert?: string;          // Urgent warning shown highlighted on card
-  priceText?: string;      // Always explicit JPY / CNY
+  priceText?: string;      // Always explicit JPY
+  recommended?: string;    // Optional must-order dishes for food legs
+  orderTip?: string;       // Optional ordering / tasting tip
 }
 
 export type MealStatus = '已订' | '已定首选' | '含早' | '待取号' | '待决抢位' | '待酒店代订' | '备选' | '待确认' | '未定' | '不吃';
@@ -63,7 +65,8 @@ export interface RestaurantPayload {
   dayHint?: string;        // e.g. "12/31 12:30" or "1/1 备选"
   status: MealStatus;
   priceText: string;       // Always explicit JPY
-  recommended?: string;
+  recommended?: string;    // Signature dishes separated by 、 or ,
+  orderTip?: string;       // What's tasty & how to order tip
   hours?: string;
   closedDays?: string;
   access?: string;

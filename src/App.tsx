@@ -14,6 +14,12 @@ import { InstallAppBanner, InstallAppSheet } from './components/InstallAppGuide'
 import { LockScreen } from './components/LockScreen';
 import { TaxiCardModal, type TaxiCardTarget } from './components/TaxiCardModal';
 import { WeatherDrawer } from './components/WeatherDrawer';
+import {
+  fetchFujiForecast,
+  loadCachedFujiForecast,
+  needsDailyFujiRefresh,
+  type FujiForecastBundle,
+} from './lib/fujiWeather';
 import { TripProvider, useTrip } from './lib/tripStore';
 import { fetchAllCitiesWeather, loadCachedWeather, type CityWeatherData } from './lib/weather';
 import type { ConflictPayload, TripRecord, WeatherCityId } from './types/trip';
@@ -48,6 +54,10 @@ const MainShell: React.FC = () => {
   );
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherDrawerCity, setWeatherDrawerCity] = useState<WeatherCityId | null>(null);
+  const [fujiForecast, setFujiForecast] = useState<FujiForecastBundle | null>(() =>
+    loadCachedFujiForecast()
+  );
+  const [fujiLoading, setFujiLoading] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   useEffect(() => {
@@ -56,6 +66,30 @@ const MainShell: React.FC = () => {
     fetchAllCitiesWeather(false)
       .then((res) => setWeather(res))
       .finally(() => setWeatherLoading(false));
+
+    setFujiLoading(true);
+    fetchFujiForecast(false)
+      .then((res) => {
+        if (res) setFujiForecast(res);
+      })
+      .finally(() => setFujiLoading(false));
+
+    // Daily auto-refresh when reopening the installed app on a new day
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        const latest = loadCachedFujiForecast();
+        if (needsDailyFujiRefresh(latest)) {
+          setFujiLoading(true);
+          fetchFujiForecast(false)
+            .then((res) => {
+              if (res) setFujiForecast(res);
+            })
+            .finally(() => setFujiLoading(false));
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [unlocked]);
 
   const openConflictsCount = useMemo(() => {
@@ -76,58 +110,79 @@ const MainShell: React.FC = () => {
     return <LockScreen />;
   }
 
+  const handleRefreshFuji = () => {
+    setFujiLoading(true);
+    fetchFujiForecast(true)
+      .then((res) => {
+        if (res) setFujiForecast(res);
+      })
+      .finally(() => setFujiLoading(false));
+  };
+
   const handleRefreshWeather = () => {
     setWeatherLoading(true);
     fetchAllCitiesWeather(true)
       .then((res) => setWeather(res))
       .finally(() => setWeatherLoading(false));
+    handleRefreshFuji();
   };
 
   const navItems: Array<{ id: MainTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'days', label: '行程', icon: <CalendarDays className="h-[19px] w-[19px]" /> },
-    { id: 'food', label: '吃喝', icon: <UtensilsCrossed className="h-[19px] w-[19px]" /> },
+    { id: 'days', label: '行程', icon: <CalendarDays className="h-[19px] w-[19px]" aria-hidden="true" /> },
+    { id: 'food', label: '吃喝', icon: <UtensilsCrossed className="h-[19px] w-[19px]" aria-hidden="true" /> },
     {
       id: 'tasks',
       label: '待办',
-      icon: <CheckSquare className="h-[19px] w-[19px]" />,
+      icon: <CheckSquare className="h-[19px] w-[19px]" aria-hidden="true" />,
       badge: openConflictsCount,
     },
-    { id: 'budget', label: '记账', icon: <Wallet className="h-[19px] w-[19px]" /> },
-    { id: 'info', label: '总览', icon: <Compass className="h-[19px] w-[19px]" /> },
+    { id: 'budget', label: '记账', icon: <Wallet className="h-[19px] w-[19px]" aria-hidden="true" /> },
+    { id: 'info', label: '总览', icon: <Compass className="h-[19px] w-[19px]" aria-hidden="true" /> },
   ];
 
+  const handleSelectTab = (nextTab: MainTab) => {
+    if (nextTab === tab) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
   return (
-    <div className="min-h-[100dvh] bg-[#F6F4EE] pb-20 text-[#1A1916]">
+    <div className="min-h-[100dvh] bg-[#F6F4EE] pb-24 text-[#1A1916]">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E0D5] bg-[#FFFFFF]/95 backdrop-blur pt-safe ui-no-select">
-        <div className="mx-auto flex h-[52px] max-w-[540px] items-center justify-between gap-2 px-4">
-          <div className="flex min-w-0 items-center gap-2">
+      <header className="sticky top-0 z-30 border-b border-[#E5E0D5] bg-[#FFFFFF]/95 backdrop-blur-md pt-safe ui-no-select">
+        <div className="mx-auto flex h-[54px] max-w-[540px] items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setTraveler(traveler === '东东' ? '知怡' : '东东')}
               title="点击切换当前操作身份"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12.5px] font-semibold text-[#1A1916] active:bg-[#EFECE4]"
+              aria-label={`当前身份：${traveler}，点击切换`}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1 text-[12.5px] font-semibold text-[#1A1916] transition-colors active:bg-[#EFECE4]"
             >
               <span
                 className={`h-2 w-2 rounded-full ${
                   traveler === '东东' ? 'bg-[#264673]' : 'bg-[#B23226]'
                 }`}
+                aria-hidden="true"
               />
               {traveler}
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-[14.5px] font-semibold leading-tight text-[#1A1916]">
+              <h1 className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-[#1A1916]">
                 {meta.tripSubtitle || '行程助手'}
               </h1>
-              <div className="flex items-center gap-1 text-[10.5px] text-[#5E5A51]">
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-[#5E5A51]">
                 {syncState === 'offline' ? (
                   <>
-                    <WifiOff className="h-3 w-3 text-[#A65E09]" />
+                    <WifiOff className="h-3 w-3 text-[#A65E09]" aria-hidden="true" />
                     <span>离线缓存{pendingCount > 0 ? ` (${pendingCount}条待同步)` : ''}</span>
                   </>
                 ) : syncState === 'synced' ? (
                   <>
-                    <Wifi className="h-3 w-3 text-[#266041]" />
+                    <Wifi className="h-3 w-3 text-[#266041]" aria-hidden="true" />
                     <span>云端实时同步</span>
                   </>
                 ) : syncState === 'local' ? (
@@ -142,26 +197,27 @@ const MainShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setEditMode(!editMode)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[12.5px] font-medium transition ${
+            aria-pressed={editMode}
+            className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
               editMode
                 ? 'border-[#264673] bg-[#264673] text-white'
-                : 'border-[#DCD6C8] bg-[#FAF9F5] text-[#1A1916]'
+                : 'border-[#DCD6C8] bg-[#FAF9F5] text-[#1A1916] active:bg-[#EFECE4]'
             }`}
           >
-            {editMode ? <Edit3 className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            {editMode ? '编辑中' : '查看'}
+            {editMode ? <Edit3 className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+            {editMode ? '编辑中' : '编辑'}
           </button>
         </div>
 
         {/* Active Edit Mode Ribbon */}
         {editMode && (
-          <div className="border-t border-[#264673]/20 bg-[#264673] px-4 py-1.5 text-white">
-            <div className="mx-auto flex max-w-[540px] items-center justify-between text-[12px]">
-              <span>编辑模式已开启 · 点卡片可修改、排序或删除</span>
+          <div className="border-t border-[#264673]/20 bg-[#264673] px-4 py-2 text-white">
+            <div className="mx-auto flex max-w-[540px] items-center justify-between gap-2 text-[12px]">
+              <span>编辑模式已开启 · 点卡片即可修改、排序或删除</span>
               <button
                 type="button"
                 onClick={() => setEditMode(false)}
-                className="rounded-md bg-white/18 px-2 py-0.5 font-medium"
+                className="min-h-[28px] shrink-0 rounded-full bg-white/18 px-3 py-0.5 font-medium active:bg-white/25"
               >
                 完成
               </button>
@@ -180,6 +236,9 @@ const MainShell: React.FC = () => {
             weather={weather}
             onOpenWeather={(c) => setWeatherDrawerCity(c)}
             onOpenTaxi={setTaxiTarget}
+            fujiForecast={fujiForecast}
+            fujiLoading={fujiLoading}
+            onRefreshFuji={handleRefreshFuji}
           />
         )}
         {tab === 'food' && (
@@ -187,6 +246,7 @@ const MainShell: React.FC = () => {
             onJumpToDay={(d) => {
               setSelectedDay(d);
               setTab('days');
+              window.scrollTo({ top: 0, behavior: 'auto' });
             }}
             onOpenTaxi={setTaxiTarget}
           />
@@ -203,9 +263,13 @@ const MainShell: React.FC = () => {
 
       {/* Non-intrusive Toast */}
       {toast && (
-        <div className="pointer-events-none fixed right-0 bottom-[74px] left-0 z-40 flex justify-center px-4">
+        <div
+          className="pointer-events-none fixed right-0 bottom-[78px] left-0 z-40 flex justify-center px-4"
+          role="status"
+          aria-live="polite"
+        >
           <div
-            className={`rounded-xl px-3.5 py-2 text-[13px] font-medium text-white shadow-lg ${
+            className={`animate-toast rounded-full px-4 py-2 text-[13px] font-medium text-white shadow-[0_6px_20px_rgba(26,25,22,0.22)] ${
               toast.tone === 'success'
                 ? 'bg-[#266041]'
                 : toast.tone === 'warn'
@@ -220,30 +284,35 @@ const MainShell: React.FC = () => {
 
       {/* 5-Tab Sticky Bottom Navigation */}
       <nav
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E5E0D5] bg-[#FFFFFF]/95 backdrop-blur pb-safe ui-no-select"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E5E0D5] bg-[#FFFFFF]/95 backdrop-blur-md pb-safe ui-no-select"
         aria-label="主导航"
       >
-        <div className="mx-auto grid max-w-[540px] grid-cols-5">
+        <div className="mx-auto grid max-w-[540px] grid-cols-5 px-1">
           {navItems.map((item) => {
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-2 transition ${
-                  active ? 'text-[#264673]' : 'text-[#6E695F]'
+                onClick={() => handleSelectTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 py-1.5 transition-colors ${
+                  active ? 'text-[#264673]' : 'text-[#5E5A51]'
                 }`}
               >
-                <div className="relative">
+                <div
+                  className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                    active ? 'bg-[#264673]/12' : 'bg-transparent'
+                  }`}
+                >
                   {item.icon}
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="tnum absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#B23226] px-1 text-[10px] font-bold text-white">
+                    <span className="tnum absolute -top-1 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#B23226] px-1 text-[10px] font-bold text-white">
                       {item.badge}
                     </span>
                   )}
                 </div>
-                <span className={`text-[11px] ${active ? 'font-semibold' : 'font-medium'}`}>
+                <span className={`text-[11px] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>
                   {item.label}
                 </span>
               </button>
@@ -262,6 +331,9 @@ const MainShell: React.FC = () => {
         loading={weatherLoading}
         onRefresh={handleRefreshWeather}
         highlightCity={weatherDrawerCity || undefined}
+        fujiForecast={fujiForecast}
+        fujiLoading={fujiLoading}
+        onRefreshFuji={handleRefreshFuji}
       />
     </div>
   );

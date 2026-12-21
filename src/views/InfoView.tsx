@@ -140,8 +140,39 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
     showToast('已导出完整行程备份 JSON', 'success');
   };
 
+  const jumpSections = [
+    { id: 'info-flights', label: '航班' },
+    { id: 'info-stays', label: '住宿' },
+    { id: 'info-transports', label: '城际交通' },
+    { id: 'info-transit-tips', label: '防迷路' },
+    { id: 'info-shopping', label: '购物免税' },
+    { id: 'info-phrases', label: '日文沟通卡' },
+    { id: 'info-settings', label: '设置' },
+  ];
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* Quick Jump Anchor Bar */}
+      <div className="sticky top-[54px] z-20 -mx-4 border-b border-[#E5E0D5] bg-[#F6F4EE]/95 px-4 py-2 backdrop-blur-md">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {jumpSections.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => scrollToSection(sec.id)}
+              className="min-h-[34px] shrink-0 rounded-full border border-[#E5E0D5] bg-white px-3 py-1 text-[12px] font-medium text-[#1A1916] transition-colors active:border-[#264673] active:bg-[#264673] active:text-white"
+            >
+              {sec.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Recent Updates Digest (Post-Dec 16 synced) */}
       {meta.recentUpdates && meta.recentUpdates.length > 0 && (
         <section className="rounded-2xl border border-[#264673]/25 bg-[#264673]/[0.04] p-3.5">
@@ -158,7 +189,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       )}
 
       {/* 1. Flights */}
-      <section className="space-y-2">
+      <section id="info-flights" className="scroll-mt-[106px] space-y-2.5">
         <div className="flex items-center gap-1.5">
           <Plane className="h-4 w-4 text-[#264673]" />
           <h2 className="text-[15px] font-semibold text-[#1A1916]">航班速查（{flights.length} 段）</h2>
@@ -195,7 +226,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       </section>
 
       {/* 2. Hotels & Fullscreen Taxi Cards */}
-      <section className="space-y-2">
+      <section id="info-stays" className="scroll-mt-[106px] space-y-2.5">
         <div className="flex items-center gap-1.5">
           <Hotel className="h-4 w-4 text-[#264673]" />
           <h2 className="text-[15px] font-semibold text-[#1A1916]">6 段住宿与大字打车卡</h2>
@@ -232,7 +263,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
                   <p className="text-[11.5px] text-[#6E695F]">{s.jpAddress}</p>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -244,18 +275,18 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
                         mapsQuery: s.mapsQuery,
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#1A1916] px-2.5 py-1 text-[12px] font-medium text-white"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1A1916] px-3 py-1.5 text-[12px] font-medium text-white active:opacity-90"
                   >
-                    <CarTaxiFront className="h-3.5 w-3.5" />
+                    <CarTaxiFront className="h-3.5 w-3.5" aria-hidden="true" />
                     全屏打车卡
                   </button>
                   <a
                     href={buildMapsUrl(s.mapsQuery, `${s.jpName} ${s.jpAddress}`)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#264673]/10 px-2.5 py-1 text-[12px] font-medium text-[#264673]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#264673]/10 px-3 py-1.5 text-[12px] font-medium text-[#264673] active:bg-[#264673]/18"
                   >
-                    <MapPin className="h-3.5 w-3.5" />
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     Google Maps
                   </a>
                   <button
@@ -264,18 +295,18 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
                       const ok = await copyToClipboard(s.jpAddress);
                       showToast(ok ? '已复制日文地址' : '复制失败', ok ? 'success' : 'warn');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2 py-1 text-[12px] text-[#5E5A51]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5E0D5] bg-[#FAF9F5] px-2.5 py-1.5 text-[12px] text-[#5E5A51] active:bg-[#EFECE4]"
                   >
-                    <Copy className="h-3 w-3" />
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     复制地址
                   </button>
                   {editMode && (
                     <button
                       type="button"
                       onClick={() => setEditingStay(rec)}
-                      className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#264673] px-2 py-1 text-[12px] font-medium text-white"
+                      className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#264673] px-3 py-1.5 text-[12px] font-medium text-white"
                     >
-                      <Edit3 className="h-3 w-3" />
+                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                       补全/编辑
                     </button>
                   )}
@@ -287,7 +318,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       </section>
 
       {/* 3. Intercity Transport Bookings */}
-      <section className="space-y-2">
+      <section id="info-transports" className="scroll-mt-[106px] space-y-2.5">
         <div className="flex items-center gap-1.5">
           <Bus className="h-4 w-4 text-[#264673]" />
           <h2 className="text-[15px] font-semibold text-[#1A1916]">城际大巴 / 接驳车 / JR 凭证</h2>
@@ -327,7 +358,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
 
       {/* 3.5. Tokyo Anti-Lost Quick Reference */}
       {meta.tokyoTransitTips && meta.tokyoTransitTips.length > 0 && (
-        <section className="space-y-2">
+        <section id="info-transit-tips" className="scroll-mt-[106px] space-y-2.5">
           <div className="flex items-center gap-1.5">
             <Navigation className="h-4 w-4 text-[#264673]" />
             <h2 className="text-[15px] font-semibold text-[#1A1916]">东京地铁与大站防迷路锦囊</h2>
@@ -344,7 +375,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       )}
 
       {/* 4. Shopping & Duty-Free Notes */}
-      <section className="space-y-2">
+      <section id="info-shopping" className="scroll-mt-[106px] space-y-2.5">
         <div className="flex items-center gap-1.5">
           <ShoppingBag className="h-4 w-4 text-[#264673]" />
           <h2 className="text-[15px] font-semibold text-[#1A1916]">购物与免税备忘</h2>
@@ -397,7 +428,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       </section>
 
       {/* 5. Practical Japanese Communication Cards */}
-      <section className="space-y-2">
+      <section id="info-phrases" className="scroll-mt-[106px] space-y-2.5">
         <div className="flex items-center gap-1.5">
           <Languages className="h-4 w-4 text-[#264673]" />
           <h2 className="text-[15px] font-semibold text-[#1A1916]">极简日文沟通卡（点击全屏给店员看）</h2>
@@ -418,7 +449,7 @@ export const InfoView: React.FC<InfoViewProps> = ({ onOpenTaxi, onOpenInstallGui
       </section>
 
       {/* 6. Sync, Identity, Recycle Bin & Backup */}
-      <section className="space-y-2.5 rounded-2xl border border-[#E5E0D5] bg-white p-4">
+      <section id="info-settings" className="scroll-mt-[106px] space-y-3 rounded-2xl border border-[#E5E0D5] bg-white p-4">
         <h2 className="text-[14.5px] font-semibold text-[#1A1916]">协作设置与数据安全</h2>
 
         <div className="flex items-center justify-between text-[13px]">

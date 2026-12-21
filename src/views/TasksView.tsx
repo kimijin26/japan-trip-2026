@@ -257,13 +257,13 @@ export const TasksView: React.FC = () => {
                 )}
 
                 {!c.resolved && c.options && c.options.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-2.5 flex flex-wrap gap-2">
                     {c.options.map((opt) => (
                       <button
                         key={opt}
                         type="button"
                         onClick={() => handleToggleConflictResolved(rec, opt)}
-                        className="rounded-lg border border-[#264673]/25 bg-[#264673]/[0.05] px-2.5 py-1 text-[12px] font-medium text-[#264673] active:bg-[#264673]/15"
+                        className="min-h-[36px] rounded-lg border border-[#264673]/25 bg-[#264673]/[0.06] px-3 py-1.5 text-[12px] font-medium text-[#264673] active:bg-[#264673]/15"
                       >
                         选：{opt}
                       </button>
@@ -377,12 +377,12 @@ export const TasksView: React.FC = () => {
                   return (
                     <div
                       key={rec.id}
-                      className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
+                      className="flex min-h-[44px] items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
                     >
                       <button
                         type="button"
                         onClick={() => handleToggleChecklist(rec)}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                        className="flex min-h-[40px] min-w-0 flex-1 items-center gap-3 text-left"
                       >
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
@@ -391,10 +391,10 @@ export const TasksView: React.FC = () => {
                               : 'border-[#CFC8B9] bg-[#FAF9F5]'
                           }`}
                         >
-                          {p.done && <Check className="h-3.5 w-3.5" />}
+                          {p.done && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                         </span>
                         <span
-                          className={`text-[13.5px] leading-snug ${
+                          className={`text-[14px] leading-snug ${
                             p.done ? 'text-[#8A8478] line-through' : 'text-[#1A1916]'
                           }`}
                         >
@@ -402,12 +402,12 @@ export const TasksView: React.FC = () => {
                         </span>
                       </button>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleCycleOwner(rec)}
                           title="点击切换负责人"
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          className={`min-h-[30px] rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ${
                             p.owner === '东东'
                               ? 'bg-[#264673]/10 text-[#264673]'
                               : p.owner === '知怡'
@@ -421,10 +421,10 @@ export const TasksView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setEditingItem(rec)}
-                            className="flex h-6 w-6 items-center justify-center rounded-md bg-[#F6F4EE] text-[#5E5A51]"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F6F4EE] text-[#5E5A51]"
                             aria-label="编辑清单项"
                           >
-                            <Edit3 className="h-3 w-3" />
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         )}
                       </div>
