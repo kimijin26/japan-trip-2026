@@ -376,7 +376,7 @@ function buildSpotInsight(
     if (hasSnow || maxWind >= 28) {
       return {
         title: '温莎山顶雪雾/路况',
-        text: `${hasSnow ? '预报有降雪' : '山顶风大'}（阵风前风速约 ${maxWind} km/h）· 盘山路注意预留班车/打车时间`,
+        text: `${hasSnow ? '预报有降雪' : '山顶风大'}（山顶风速约 ${maxWind} km/h）· 盘山路注意预留班车/打车时间`,
         tone: 'alert',
       };
     }
