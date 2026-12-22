@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp-trip-shell-v6';
+const CACHE_NAME = 'jp-trip-shell-v7';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
