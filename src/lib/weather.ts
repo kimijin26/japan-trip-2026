@@ -109,7 +109,7 @@ export async function fetchAllCitiesWeather(force = false): Promise<Partial<Reco
           `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
           `&current=temperature_2m,weather_code` +
           `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
-          `&timezone=Asia%2FTokyo&forecast_days=14`;
+          `&timezone=Asia%2FTokyo&forecast_days=16`;
         const resp = await fetch(url);
         if (!resp.ok) return;
         const json = await resp.json();

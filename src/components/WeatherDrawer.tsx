@@ -1,8 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
-import { FujiForecastCard } from './FujiForecastCard';
-import type { FujiForecastBundle } from '../lib/fujiWeather';
+import { ScenicForecastCard } from './ScenicForecastCard';
+import {
+  SCENIC_SPOTS,
+  SCENIC_SPOT_ORDER,
+  type ScenicForecastMap,
+  type ScenicSpotId,
+} from '../lib/scenicWeather';
 import { WEATHER_CITIES, weatherCodeLabel, type CityWeatherData } from '../lib/weather';
 import type { WeatherCityId } from '../types/trip';
 
@@ -13,12 +18,20 @@ interface WeatherDrawerProps {
   loading: boolean;
   onRefresh: () => void;
   highlightCity?: WeatherCityId;
-  fujiForecast: FujiForecastBundle | null;
-  fujiLoading: boolean;
-  onRefreshFuji: () => void;
+  scenicForecasts: ScenicForecastMap;
+  scenicLoading: Partial<Record<ScenicSpotId, boolean>>;
+  anyScenicLoading: boolean;
+  onRefreshScenic: (spotId: ScenicSpotId) => void;
 }
 
 const CITY_ORDER: WeatherCityId[] = ['fuji', 'tokyo', 'sapporo', 'toya', 'hakodate'];
+
+function spotForCity(city?: WeatherCityId): ScenicSpotId {
+  if (city === 'tokyo') return 'tokyoView';
+  if (city === 'toya' || city === 'sapporo') return 'toya';
+  if (city === 'hakodate') return 'hakodate';
+  return 'fuji';
+}
 
 export const WeatherDrawer: React.FC<WeatherDrawerProps> = ({
   open,
@@ -27,35 +40,55 @@ export const WeatherDrawer: React.FC<WeatherDrawerProps> = ({
   loading,
   onRefresh,
   highlightCity,
-  fujiForecast,
-  fujiLoading,
-  onRefreshFuji,
+  scenicForecasts,
+  scenicLoading,
+  anyScenicLoading,
+  onRefreshScenic,
 }) => {
+  const [activeSpot, setActiveSpot] = useState<ScenicSpotId>(() => spotForCity(highlightCity));
+
+  useEffect(() => {
+    if (open) {
+      setActiveSpot(spotForCity(highlightCity));
+    }
+  }, [open, highlightCity]);
+
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="5 城天气 & 富士山能见度监测"
-      subtitle="三模型每日自动检测（JMA + ECMWF + GFS），附 fuji-san.info 与实时监控"
+      title="5 城天气 & 4 大观景能见度监测"
+      subtitle="富士山 · 东京展望 · 洞爷湖/羊蹄山 · 函馆山夜景，三模型每日自动刷新"
       footer={
         <button
           type="button"
           onClick={onRefresh}
-          disabled={loading || fujiLoading}
+          disabled={loading || anyScenicLoading}
           className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCD6C8] bg-white py-2.5 text-[14px] font-medium text-[#1A1916] active:bg-[#F6F4EE] disabled:opacity-50"
         >
-          <RefreshCw className={`h-4 w-4 ${loading || fujiLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {loading || fujiLoading ? '正在刷新天气与富士山监测…' : '立即刷新 5 城天气 & 富士山指数'}
+          <RefreshCw
+            className={`h-4 w-4 ${loading || anyScenicLoading ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          {loading || anyScenicLoading ? '正在刷新全城与观景监测…' : '立即刷新 5 城天气 & 4 大观景指数'}
         </button>
       }
     >
       <div className="space-y-3">
-        <FujiForecastCard
-          forecast={fujiForecast}
-          loading={fujiLoading}
-          onRefresh={onRefreshFuji}
-          defaultDate="2026-12-30"
+        <ScenicForecastCard
+          spotId={activeSpot}
+          forecast={scenicForecasts[activeSpot]}
+          loading={Boolean(scenicLoading[activeSpot])}
+          onRefresh={() => onRefreshScenic(activeSpot)}
           compact
+          switcher={{
+            activeId: activeSpot,
+            onChange: setActiveSpot,
+            options: SCENIC_SPOT_ORDER.map((id) => ({
+              id,
+              label: SCENIC_SPOTS[id].shortName,
+            })),
+          }}
         />
         {CITY_ORDER.map((id) => {
           const cfg = WEATHER_CITIES[id];

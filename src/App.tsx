@@ -15,11 +15,13 @@ import { LockScreen } from './components/LockScreen';
 import { TaxiCardModal, type TaxiCardTarget } from './components/TaxiCardModal';
 import { WeatherDrawer } from './components/WeatherDrawer';
 import {
-  fetchFujiForecast,
-  loadCachedFujiForecast,
-  needsDailyFujiRefresh,
-  type FujiForecastBundle,
-} from './lib/fujiWeather';
+  fetchAllScenicForecasts,
+  fetchScenicForecast,
+  loadCachedScenicForecasts,
+  needsAnyDailyScenicRefresh,
+  type ScenicForecastMap,
+  type ScenicSpotId,
+} from './lib/scenicWeather';
 import { TripProvider, useTrip } from './lib/tripStore';
 import { fetchAllCitiesWeather, loadCachedWeather, type CityWeatherData } from './lib/weather';
 import type { ConflictPayload, TripRecord, WeatherCityId } from './types/trip';
@@ -54,11 +56,13 @@ const MainShell: React.FC = () => {
   );
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherDrawerCity, setWeatherDrawerCity] = useState<WeatherCityId | null>(null);
-  const [fujiForecast, setFujiForecast] = useState<FujiForecastBundle | null>(() =>
-    loadCachedFujiForecast()
+  const [scenicForecasts, setScenicForecasts] = useState<ScenicForecastMap>(() =>
+    loadCachedScenicForecasts()
   );
-  const [fujiLoading, setFujiLoading] = useState(false);
+  const [scenicLoading, setScenicLoading] = useState<Partial<Record<ScenicSpotId, boolean>>>({});
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+
+  const anyScenicLoading = Object.values(scenicLoading).some(Boolean);
 
   useEffect(() => {
     if (!unlocked) return;
@@ -67,24 +71,28 @@ const MainShell: React.FC = () => {
       .then((res) => setWeather(res))
       .finally(() => setWeatherLoading(false));
 
-    setFujiLoading(true);
-    fetchFujiForecast(false)
+    setScenicLoading({ fuji: true, tokyoView: true, toya: true, hakodate: true });
+    fetchAllScenicForecasts(false)
       .then((res) => {
-        if (res) setFujiForecast(res);
+        if (Object.keys(res).length > 0) {
+          setScenicForecasts((prev) => ({ ...prev, ...res }));
+        }
       })
-      .finally(() => setFujiLoading(false));
+      .finally(() => setScenicLoading({}));
 
-    // Daily auto-refresh when reopening the installed app on a new day
+    // Daily auto-refresh when reopening the installed app on a new JST day
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        const latest = loadCachedFujiForecast();
-        if (needsDailyFujiRefresh(latest)) {
-          setFujiLoading(true);
-          fetchFujiForecast(false)
+        const latest = loadCachedScenicForecasts();
+        if (needsAnyDailyScenicRefresh(latest)) {
+          setScenicLoading({ fuji: true, tokyoView: true, toya: true, hakodate: true });
+          fetchAllScenicForecasts(false)
             .then((res) => {
-              if (res) setFujiForecast(res);
+              if (Object.keys(res).length > 0) {
+                setScenicForecasts((prev) => ({ ...prev, ...res }));
+              }
             })
-            .finally(() => setFujiLoading(false));
+            .finally(() => setScenicLoading({}));
         }
       }
     };
@@ -110,13 +118,13 @@ const MainShell: React.FC = () => {
     return <LockScreen />;
   }
 
-  const handleRefreshFuji = () => {
-    setFujiLoading(true);
-    fetchFujiForecast(true)
+  const handleRefreshScenic = (spotId: ScenicSpotId) => {
+    setScenicLoading((prev) => ({ ...prev, [spotId]: true }));
+    fetchScenicForecast(spotId, true)
       .then((res) => {
-        if (res) setFujiForecast(res);
+        if (res) setScenicForecasts((prev) => ({ ...prev, [spotId]: res }));
       })
-      .finally(() => setFujiLoading(false));
+      .finally(() => setScenicLoading((prev) => ({ ...prev, [spotId]: false })));
   };
 
   const handleRefreshWeather = () => {
@@ -124,7 +132,14 @@ const MainShell: React.FC = () => {
     fetchAllCitiesWeather(true)
       .then((res) => setWeather(res))
       .finally(() => setWeatherLoading(false));
-    handleRefreshFuji();
+    setScenicLoading({ fuji: true, tokyoView: true, toya: true, hakodate: true });
+    fetchAllScenicForecasts(true)
+      .then((res) => {
+        if (Object.keys(res).length > 0) {
+          setScenicForecasts((prev) => ({ ...prev, ...res }));
+        }
+      })
+      .finally(() => setScenicLoading({}));
   };
 
   const navItems: Array<{ id: MainTab; label: string; icon: React.ReactNode; badge?: number }> = [
@@ -236,9 +251,9 @@ const MainShell: React.FC = () => {
             weather={weather}
             onOpenWeather={(c) => setWeatherDrawerCity(c)}
             onOpenTaxi={setTaxiTarget}
-            fujiForecast={fujiForecast}
-            fujiLoading={fujiLoading}
-            onRefreshFuji={handleRefreshFuji}
+            scenicForecasts={scenicForecasts}
+            scenicLoading={scenicLoading}
+            onRefreshScenic={handleRefreshScenic}
           />
         )}
         {tab === 'food' && (
@@ -331,9 +346,10 @@ const MainShell: React.FC = () => {
         loading={weatherLoading}
         onRefresh={handleRefreshWeather}
         highlightCity={weatherDrawerCity || undefined}
-        fujiForecast={fujiForecast}
-        fujiLoading={fujiLoading}
-        onRefreshFuji={handleRefreshFuji}
+        scenicForecasts={scenicForecasts}
+        scenicLoading={scenicLoading}
+        anyScenicLoading={anyScenicLoading}
+        onRefreshScenic={handleRefreshScenic}
       />
     </div>
   );

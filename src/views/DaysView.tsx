@@ -21,10 +21,10 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
-import { FujiForecastCard } from '../components/FujiForecastCard';
+import { ScenicForecastCard } from '../components/ScenicForecastCard';
 import { StatusBadge } from '../components/StatusBadge';
 import type { TaxiCardTarget } from '../components/TaxiCardModal';
-import type { FujiForecastBundle } from '../lib/fujiWeather';
+import type { ScenicForecastMap, ScenicSpotId } from '../lib/scenicWeather';
 import {
   annotateJpyText,
   buildDirectionsUrl,
@@ -52,9 +52,9 @@ interface DaysViewProps {
   weather: Partial<Record<WeatherCityId, CityWeatherData>>;
   onOpenWeather: (city: WeatherCityId) => void;
   onOpenTaxi: (target: TaxiCardTarget) => void;
-  fujiForecast: FujiForecastBundle | null;
-  fujiLoading: boolean;
-  onRefreshFuji: () => void;
+  scenicForecasts: ScenicForecastMap;
+  scenicLoading: Partial<Record<ScenicSpotId, boolean>>;
+  onRefreshScenic: (spotId: ScenicSpotId) => void;
 }
 
 const CATEGORY_LABELS: Record<LegCategory, string> = {
@@ -107,9 +107,9 @@ export const DaysView: React.FC<DaysViewProps> = ({
   weather,
   onOpenWeather,
   onOpenTaxi,
-  fujiForecast,
-  fujiLoading,
-  onRefreshFuji,
+  scenicForecasts,
+  scenicLoading,
+  onRefreshScenic,
 }) => {
   const { activeRecords, meta, editMode, upsertRecord, softDeleteRecord, reorderSubset, showToast } =
     useTrip();
@@ -124,6 +124,7 @@ export const DaysView: React.FC<DaysViewProps> = ({
   } | null>(null);
   const [expandedTransit, setExpandedTransit] = useState<Record<string, boolean>>({});
   const [expandedBackups, setExpandedBackups] = useState<Record<string, boolean>>({});
+  const [day8ScenicSpot, setDay8ScenicSpot] = useState<ScenicSpotId>('hakodate');
   const dayBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
   useEffect(() => {
@@ -491,13 +492,58 @@ export const DaysView: React.FC<DaysViewProps> = ({
         </div>
       </section>
 
-      {/* Dedicated Mount Fuji Daily Visibility Forecast Card on Day 1 & Day 2 */}
+      {/* Weather-Sensitive Scenic Visibility Monitors on Key Days */}
       {(selectedDay === 1 || selectedDay === 2) && (
-        <FujiForecastCard
-          forecast={fujiForecast}
-          loading={fujiLoading}
-          onRefresh={onRefreshFuji}
-          defaultDate={selectedDay === 1 ? '2026-12-30' : '2026-12-30'}
+        <ScenicForecastCard
+          spotId="fuji"
+          forecast={scenicForecasts.fuji}
+          loading={Boolean(scenicLoading.fuji)}
+          onRefresh={() => onRefreshScenic('fuji')}
+          defaultDate="2026-12-30"
+        />
+      )}
+      {selectedDay === 4 && (
+        <ScenicForecastCard
+          spotId="tokyoView"
+          forecast={scenicForecasts.tokyoView}
+          loading={Boolean(scenicLoading.tokyoView)}
+          onRefresh={() => onRefreshScenic('tokyoView')}
+          defaultDate="2027-01-01"
+        />
+      )}
+      {selectedDay === 7 && (
+        <ScenicForecastCard
+          spotId="toya"
+          forecast={scenicForecasts.toya}
+          loading={Boolean(scenicLoading.toya)}
+          onRefresh={() => onRefreshScenic('toya')}
+          defaultDate="2027-01-04"
+        />
+      )}
+      {selectedDay === 8 && (
+        <ScenicForecastCard
+          spotId={day8ScenicSpot}
+          forecast={scenicForecasts[day8ScenicSpot]}
+          loading={Boolean(scenicLoading[day8ScenicSpot])}
+          onRefresh={() => onRefreshScenic(day8ScenicSpot)}
+          defaultDate="2027-01-05"
+          switcher={{
+            activeId: day8ScenicSpot,
+            onChange: setDay8ScenicSpot,
+            options: [
+              { id: 'hakodate', label: '傍晚：函馆山夜景 & 缆车' },
+              { id: 'toya', label: '清晨：洞爷温莎雪景' },
+            ],
+          }}
+        />
+      )}
+      {selectedDay === 9 && (
+        <ScenicForecastCard
+          spotId="hakodate"
+          forecast={scenicForecasts.hakodate}
+          loading={Boolean(scenicLoading.hakodate)}
+          onRefresh={() => onRefreshScenic('hakodate')}
+          defaultDate="2027-01-06"
         />
       )}
 
